@@ -7,6 +7,7 @@ import { Empty } from "./components/ui";
 import Actas from "./pages/Actas";
 import Analisis from "./pages/Analisis";
 import Asamblea from "./pages/Asamblea";
+import Balance from "./pages/Balance";
 import Buscar from "./pages/Buscar";
 import Comprobantes from "./pages/Comprobantes";
 import Comentarios from "./pages/Comentarios";
@@ -33,6 +34,8 @@ const router = createBrowserRouter([
       { path: "/analisis", element: <Analisis /> },
       { path: "/observaciones", element: <Observaciones /> },
       { path: "/asamblea", element: <Asamblea /> },
+      { path: "/balance", element: <Balance /> },
+      { path: "/balance/:id", element: <Balance /> },
       { path: "/reglamento", element: <Reglamento /> },
       { path: "/reglamento/:id", element: <Reglamento /> },
       { path: "/actas", element: <Actas /> },

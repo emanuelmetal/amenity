@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileCheck2, FileWarning, Landmark, Receipt, Wallet } from "lucide-react";
 import { Link } from "react-router";
-import { IncomeVsSpendChart, SpendByRubroChart, TopVendors } from "../components/charts";
+import { IncomeVsSpendChart, LiquidacionVsComprobantesChart, SpendByRubroChart, TopVendors } from "../components/charts";
 import { buttonClass, Card, ErrorBox, KpiTile, Loading, PageHeader } from "../components/ui";
 import { api, type ActaSummary, type MonthlyStat, type RubroStat, type VendorStat } from "../lib/api";
 import { formatDate, formatMoneyRound, formatPeriod } from "../lib/format";
@@ -81,6 +81,13 @@ export default function Inicio() {
 
       <Card title="Ingresos y gastos por mes">
         {months.length ? <IncomeVsSpendChart data={months} /> : <p className="text-sm">Todavía no hay liquidaciones publicadas.</p>}
+      </Card>
+
+      <Card
+        title="Gastos liquidados y comprobantes entregados"
+        actions={<Link className={`${buttonClass()} whitespace-nowrap`} to="/analisis?ver=sin-comprobante">Ver gastos sin respaldo</Link>}
+      >
+        <LiquidacionVsComprobantesChart data={months} />
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

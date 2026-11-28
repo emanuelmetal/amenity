@@ -1,5 +1,5 @@
 # Torre 3 portal. See CLAUDE.md. LOCAL=1 targets local wrangler state.
-.PHONY: setup migrate migrate-local seed-local ingest validate review match observations ejercicio publish publish-local build dev deploy \
+.PHONY: setup migrate migrate-local seed-local ingest validate review match observations ejercicio balance-pdf publish publish-local build dev deploy \
         new-link rotate-link admin-link unit-link revoke-link list-links backup review-notes test test-py test-web monthly ipc
 
 PY := cd pipeline && uv run alas3
@@ -33,6 +33,8 @@ match:
 	$(PY) match
 observations:
 	$(PY) observations $(ARGS)
+balance-pdf:
+	$(PY) balance-pdf $(if $(DESDE),--desde $(DESDE),)
 ejercicio:
 	$(PY) ejercicio $(if $(DESDE),--desde $(DESDE),)
 publish:

@@ -24,7 +24,7 @@ from .actas import load_book
 from .classify import classify_text
 from .config import OUT, PHASE_KINDS, REPO, WORK
 from .extract import load_extract
-from .ids import acta_id, acta_item_ids, article_ids, expense_line_ids, obra_id, ticket_ids
+from .ids import acta_id, acta_item_ids, article_ids, expense_line_ids, obra_id, stable_id, ticket_ids
 from .ingest import doc_dir, load_manifests
 from .match import AUTO, collect, collect_movements, match, match_payments
 from .redact import redact_text
@@ -92,20 +92,72 @@ def _observations_sql(log: ObservationLog) -> list[str]:
     return stmts
 
 
+def _balance_sql(balances: list, liquidaciones: dict, line_ids: dict[str, list[int]], notes, obs_ids: set[str]) -> list[str]:
+    """The yearly balances that have notes in balance_notes.json: figures, rows and the expense
+    lines behind each row (balance.rows), replaced in full. Never the PDF."""
+    from .balance import rows, version_date
+
+    stmts = ["DELETE FROM balance_row_lines;", "DELETE FROM balance_rows;", "DELETE FROM balances;"]
+    known_lines = {i for ids in line_ids.values() for i in ids}
+    for b in balances:
+        note = notes.balances.get(b.desde)
+        if note is None:
+            continue
+        rs = rows(b, liquidaciones, line_ids)
+        cierre = [{"concepto": k, "importe": v} for k, v in b.cierre.items()]
+        rubros = [{"rubro": r.nombre, "total": r.total} for r in b.rubros]
+        stmts.append(
+            "INSERT INTO balances (id, desde, hasta, version, saldo_inicial, saldo_final, total_gastos, fondo_nombre, "
+            "fondo_saldo_inicial, fondo_saldo_final, cierre_json, rubros_json, resumen, secciones_json, verified) VALUES "
+            f"({q(b.desde)}, {q(b.desde)}, {q(b.hasta)}, {q(version_date(b))}, {q(b.saldo_inicial)}, {q(b.saldo_final)}, "
+            f"{q(b.total_gastos)}, {qr(b.fondo.nombre or None)}, {q(b.fondo.saldo_inicial)}, {q(b.fondo.saldo_final)}, "
+            f"{q(json.dumps(cierre, ensure_ascii=False))}, {q(json.dumps(rubros, ensure_ascii=False))}, {qr(note.resumen)}, "
+            f"{q(json.dumps({k: redact_text(v) for k, v in note.secciones.items()}, ensure_ascii=False))}, {q(note.verified)});"
+        )
+        keys = {r.key for r in rs}
+        for k in sorted(set(note.rows) - keys):
+            print(f"  warning: balance {b.desde}: note for {k!r} matches no row")
+        for r in rs:
+            rid = stable_id("balance_row", b.desde, r.key)
+            rn = note.rows.get(r.key)
+            obs = [o for o in (rn.observaciones if rn else []) if o in obs_ids]
+            for o in set(rn.observaciones if rn else []) - obs_ids:
+                print(f"  warning: balance {b.desde} {r.key}: observation {o} is not published")
+            stmts.append(
+                "INSERT INTO balance_rows (id, balance_id, seccion, rubro, orden, concepto, detalle, importe, liquidaciones, "
+                "origen_json, meses_json, nota, observation_ids_json) VALUES "
+                f"({rid}, {q(b.desde)}, {q(r.seccion)}, {qr(r.rubro)}, {r.orden}, {qr(r.concepto)}, {qr(r.detalle)}, "
+                f"{q(r.importe)}, {q(r.liquidaciones)}, "
+                f"{q(json.dumps([{**o, 'concepto': redact_text(o['concepto'])} for o in r.origen], ensure_ascii=False))}, "
+                f"{q(json.dumps(r.meses))}, {qr(rn.nota if rn else None)}, {q(json.dumps(obs))});"
+            )
+            lids = sorted(set(r.line_ids) & known_lines)
+            if lids:
+                stmts.append(
+                    "INSERT INTO balance_row_lines (row_id, expense_line_id) VALUES "
+                    + ", ".join(f"({rid}, {lid})" for lid in lids) + ";"
+                )
+    return stmts
+
+
 def build_sql(
     manifests: list[DocumentManifest],
     review: ReviewState | None = None,
     observations: ObservationLog | None = None,
     book: ActaBook | None = None,
+    balance_notes=None,
 ) -> str:
     """`review`: human decisions from review.json (verified lines/receipts, link decisions).
     `observations`: the auditor's log; None leaves the published observations as they are.
-    `book`: the actas transcription (actas.py); None reads data/work/extract/actas.json."""
+    `book`: the actas transcription (actas.py); None reads data/work/extract/actas.json.
+    `balance_notes`: balance_notes.json; None leaves the published balances as they are."""
     book = book if book is not None else load_book()
     review = review or ReviewState()
     verified_lines = set(review.lines_verified)
     stmts: list[str] = []
     published_lines: set[int] = set()
+    liquidaciones: dict[str, Liquidacion] = {}
+    liq_line_ids: dict[str, list[int]] = {}
     for m in publishable(manifests):
         stmts.append(
             "INSERT INTO documents (id, kind, period, title, r2_key_pdf, sha256, pages) VALUES "
@@ -143,6 +195,7 @@ def build_sql(
             # and review decisions on unchanged lines survive a re-ingest.
             line_ids = expense_line_ids(ext)
             published_lines |= set(line_ids)
+            liquidaciones[ext.period], liq_line_ids[ext.period] = ext, line_ids
             for lid, ln in zip(line_ids, ext.lines, strict=True):
                 page_id = m.page_id(ln.page_no) if ln.page_no else None
                 verified = ln.verified or lid in verified_lines
@@ -193,6 +246,11 @@ def build_sql(
     ]
     if observations is not None:
         stmts += _observations_sql(observations)
+    if balance_notes is not None:
+        from .balance import load_balances
+
+        obs_ids = {o.id for o in observations.observations if o.estado != "descartada"} if observations else set()
+        stmts += _balance_sql(load_balances(), liquidaciones, liq_line_ids, balance_notes, obs_ids)
     stmts.append((REPO / "db" / "rebuild_fts.sql").read_text())
     return "\n".join(stmts) + "\n"
 
@@ -448,12 +506,14 @@ def publish(local: bool) -> None:
     # 2. database
     OUT.mkdir(parents=True, exist_ok=True)
     sql_path = OUT / "publish.sql"
+    from .balance import load_notes
     from .match import collect_movements
     from .observations import load_observations
     from .review import sync_cheque_decisions
 
     sql_path.write_text(
-        build_sql(manifests, sync_cheque_decisions(collect_movements(manifests)[1]), load_observations())
+        build_sql(manifests, sync_cheque_decisions(collect_movements(manifests)[1]), load_observations(),
+                  balance_notes=load_notes())  # fmt: skip
     )
     wrangler.d1_file(sql_path, local)
 

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import {
   Bar,
   BarChart,
@@ -162,6 +163,110 @@ export function IncomeVsSpendChart({ data }: { data: MonthlyStat[] }) {
                 <td className={td}>{formatMoney(d.saldo_final)}</td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </TableView>
+    </div>
+  );
+}
+
+// ---- Gastos liquidados vs comprobantes entregados (grouped + stacked bars) -------------------
+
+/**
+ * Raw monthly sums: every liquidación line (fund-paid too) next to every receipt of that
+ * month's legajo, presupuestos stacked apart. Months without a legajo are left out.
+ */
+export function LiquidacionVsComprobantesChart({ data }: { data: MonthlyStat[] }) {
+  const rows = data
+    .filter((d) => d.receipts > 0)
+    .map((d) => ({
+      period: d.id,
+      Liquidados: d.gastos_total,
+      Comprobantes: d.comprobantes,
+      Presupuestos: d.presupuestos,
+      diferencia: d.comprobantes + d.presupuestos - d.gastos_total,
+      sinPresupuestos: d.comprobantes - d.gastos_total,
+    }));
+  const series = [
+    { key: "Liquidados", label: "Gastos liquidados", color: SERIES[0] },
+    { key: "Comprobantes", label: "Comprobantes", color: SERIES[1] },
+    { key: "Presupuestos", label: "Presupuestos", color: SERIES[2] },
+  ] as const;
+  const total = (k: "Liquidados" | "Comprobantes" | "Presupuestos" | "diferencia") => rows.reduce((s, r) => s + r[k], 0);
+  if (!rows.length) return <p className="text-sm">Todavía no hay comprobantes cargados.</p>;
+  return (
+    <div>
+      <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />
+      <div className="mt-2 h-72" role="img" aria-label="Gastos liquidados y comprobantes entregados por período">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 8 }} barCategoryGap="20%" barGap={2}>
+            <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
+            <XAxis dataKey="period" tickFormatter={formatPeriodShort} {...axisProps} />
+            <YAxis tickFormatter={formatMoneyShort} width={72} {...axisProps} />
+            <Tooltip
+              cursor={{ fill: "#f5f5f5" }}
+              content={(p: TooltipContentProps<ValueType, NameType>) => {
+                const r = rows.find((x) => x.period === p.label);
+                return p.active && r ? (
+                  <TooltipBox
+                    title={formatPeriod(r.period)}
+                    rows={[
+                      ...series.map((s) => ({ label: s.label, value: r[s.key], color: s.color })),
+                      { label: "Diferencia", value: r.diferencia, color: "transparent" },
+                      { label: "Diferencia sin presupuestos", value: r.sinPresupuestos, color: "transparent" },
+                    ]}
+                  />
+                ) : null;
+              }}
+            />
+            <Bar dataKey="Liquidados" fill={SERIES[0]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="Comprobantes" stackId="entregados" fill={SERIES[1]} stroke="#fff" strokeWidth={2} isAnimationActive={false} />
+            <Bar
+              dataKey="Presupuestos"
+              stackId="entregados"
+              fill={SERIES[2]}
+              stroke="#fff"
+              strokeWidth={2}
+              radius={[4, 4, 0, 0]}
+              isAnimationActive={false}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="mt-2 text-xs text-gray-500">
+        Sumas de cada mes tal como llegan: todas las líneas de la liquidación (también las pagadas con el fondo) y todos los
+        comprobantes de su legajo, vinculados o no. Muchos comprobantes llegan en el legajo del mes siguiente; el control
+        línea por línea está en{" "}
+        <Link to="/analisis?ver=sin-comprobante" className="font-medium text-primary hover:underline">Análisis</Link>.
+      </p>
+      <TableView>
+        <table className="w-full text-sm">
+          <thead>
+            <tr>
+              <th className={th}>Período</th>
+              <th className={`${th} text-right`}>Gastos liquidados</th>
+              <th className={`${th} text-right`}>Comprobantes</th>
+              <th className={`${th} text-right`}>Presupuestos</th>
+              <th className={`${th} text-right`}>Diferencia</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-200">
+            {rows.map((r) => (
+              <tr key={r.period}>
+                <td className="whitespace-nowrap px-3 py-1.5">{formatPeriod(r.period)}</td>
+                <td className={td}>{formatMoney(r.Liquidados)}</td>
+                <td className={td}>{formatMoney(r.Comprobantes)}</td>
+                <td className={td}>{formatMoney(r.Presupuestos)}</td>
+                <td className={td}>{formatMoney(r.diferencia)}</td>
+              </tr>
+            ))}
+            <tr className="font-semibold">
+              <td className="px-3 py-1.5">Total</td>
+              <td className={td}>{formatMoney(total("Liquidados"))}</td>
+              <td className={td}>{formatMoney(total("Comprobantes"))}</td>
+              <td className={td}>{formatMoney(total("Presupuestos"))}</td>
+              <td className={td}>{formatMoney(total("diferencia"))}</td>
+            </tr>
           </tbody>
         </table>
       </TableView>

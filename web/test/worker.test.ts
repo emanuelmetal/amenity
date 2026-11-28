@@ -75,7 +75,8 @@ beforeEach(async () => {
 describe("access gate", () => {
   it("denies API, files and the SPA without a cookie", async () => {
     for (const p of ["/api/expenses", "/api/files/page/10", "/api/files/doc/1", "/api/tickets", "/api/tickets/100",
-                     "/api/stats/monthly", "/api/stats/rubros", "/api/stats/proveedores", "/api/analyses/taxis-encargado", "/api/observations"]) {
+                     "/api/stats/monthly", "/api/stats/rubros", "/api/stats/proveedores", "/api/analyses/taxis-encargado", "/api/observations",
+                     "/api/balances", "/api/balances/2025-09"]) {
       const res = await call(p);
       expect(res.status, p).toBe(401);
       expect(await res.text()).not.toContain("IMG10");
@@ -355,6 +356,17 @@ describe("api", () => {
   it("aggregates the dashboard and saved analyses", async () => {
     const [m] = (await get("/api/stats/monthly")).body;
     expect(m).toMatchObject({ id: "2026-10", gastos: 3000, ingresos: 3500, receipts: 2, con_comprobante: 1000, lineas_sin_comprobante: 2 });
+    // Liquidación vs comprobantes: raw sums, fund-paid lines included, presupuestos apart.
+    expect(m).toMatchObject({ gastos_total: 3000, comprobantes: 1500, presupuestos: 0 });
+    raw.exec(`
+      INSERT INTO expense_lines (id, period_id, rubro, concepto, importe, page_id, verified, fondo)
+        VALUES (9, '2026-10', 'Fondo', 'Obra explanada', 700, 20, 0, 1);
+      INSERT INTO tickets (id, document_id, page_id, page_ids_json, kind, fecha, proveedor, total, period_id, source, verified)
+        VALUES (102, 3, 30, '[30]', 'presupuesto', '2026-10-07', 'Obras SA', 800, '2026-10', 'llm', 0);
+    `);
+    const [m2] = (await get("/api/stats/monthly")).body;
+    expect(m2).toMatchObject({ gastos: 3000, gastos_total: 3700, comprobantes: 1500, presupuestos: 800 });
+    raw.exec("DELETE FROM tickets WHERE id = 102; DELETE FROM expense_lines WHERE id = 9;");
     const taxis = (await get("/api/analyses/taxis-encargado")).body.items;
     expect(taxis.map((t: any) => [t.id, t.page_id])).toEqual([[101, null]]);
     const sin = (await get("/api/analyses/sin-comprobante")).body;
@@ -382,6 +394,38 @@ describe("api", () => {
     expect((await get("/api/observations?estado=resuelta")).body.map((o: any) => o.id)).toEqual(["2026-09-01"]);
     expect((await get("/api/observations?estado=bogus")).body).toHaveLength(2);
     expect((await get("/api/observations?period=2026-10")).body.map((o: any) => o.id)).toEqual(["2026-10-01"]);
+  });
+
+  it("opens the yearly balance into its liquidación lines with their backing", async () => {
+    raw.exec(`
+      INSERT INTO observations (id, period_id, tipo, titulo, detalle, estado, fecha)
+        VALUES ('2026-08-10', '2026-08', 'otro', 'Renglón agrupado', 'detalle', 'abierta', '2026-11-26');
+      INSERT INTO balances (id, desde, hasta, version, saldo_inicial, saldo_final, total_gastos, fondo_nombre, fondo_saldo_inicial,
+                            fondo_saldo_final, cierre_json, rubros_json, resumen, secciones_json, verified)
+        VALUES ('2025-09', '2025-09', '2026-08', '2026-11-26', 100, 200, 1500, 'FONDO DE OBRA', 10, 6,
+                '[{"concepto":"Total del activo","importe":300}]', '[{"rubro":"Mantenimiento","total":1500}]', 'Cierra.',
+                '{"Mantenimiento":"Arreglos"}', 0);
+      INSERT INTO balance_rows (id, balance_id, seccion, rubro, orden, concepto, detalle, importe, liquidaciones, origen_json,
+                                meses_json, nota, observation_ids_json)
+        VALUES (7, '2025-09', 'gasto', 'Mantenimiento', 1, 'Pintura y taxis', NULL, 1500, 1500,
+                '[{"concepto":"Pintura palier","importe":1000,"tipo":"gasto"},{"concepto":"Taxi","importe":500,"tipo":"gasto"}]',
+                '[{"period":"2026-10","importe":1500}]', 'Agrupa dos conceptos.', '["2026-08-10","nope"]'),
+               (8, '2025-09', 'ingreso', NULL, 0, 'EXPENSAS COMUNES', NULL, 1000, 990, '[]', '[]', NULL, '[]');
+      INSERT INTO balance_row_lines VALUES (7, 1), (7, 2), (7, 999);
+    `);
+    expect((await get("/api/balances")).body).toEqual([expect.objectContaining({ id: "2025-09", verified: 0 })]);
+    const b = (await get("/api/balances/2025-09")).body;
+    expect(b).toMatchObject({ saldo_final: 200, cierre: [{ concepto: "Total del activo" }], secciones: { Mantenimiento: "Arreglos" } });
+    expect(b).not.toHaveProperty("cierre_json");
+    const [ing, row] = b.rows;
+    expect(ing).toMatchObject({ concepto: "EXPENSAS COMUNES", liquidaciones: 990, lines: [], respaldado: 0 });
+    // Line 1 has its receipt (no statement uploaded for October), line 2 none; 999 is not published.
+    expect(row.lines.map((l: any) => [l.id, l.respaldado, l.falta_comprobante])).toEqual([[1, 1, 0], [2, 0, 1]]);
+    expect(row.respaldado).toBe(1000);
+    expect(row.observaciones).toEqual([{ id: "2026-08-10", titulo: "Renglón agrupado", estado: "abierta" }]);
+    expect(row.origen).toHaveLength(2);
+    expect((await get("/api/balances/2024-09")).status).toBe(404);
+    expect((await get("/api/balances/x'or'1")).status).toBe(404);
   });
 });
 

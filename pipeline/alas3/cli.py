@@ -186,6 +186,14 @@ def cmd_ejercicio(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_balance_pdf(args: argparse.Namespace) -> int:
+    """The Balance page as a printable report for the owners (data/out/balance-<desde>.pdf)."""
+    from .balance_report import write
+
+    print(write(args.desde))
+    return 0
+
+
 def cmd_link(args: argparse.Namespace) -> int:
     if args.action == "new":
         print(links.create(args.kind, args.unit, args.days, args.local))
@@ -236,6 +244,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("ejercicio", help="year-close check: balance + evidence of one ejercicio (Sep–Aug)")
     s.add_argument("--desde", help="first month of the ejercicio, e.g. 2025-09 (default: latest balance)")
     s.set_defaults(fn=cmd_ejercicio)
+
+    s = sub.add_parser("balance-pdf", help="the Balance page as a printable PDF report (data/out/)")
+    s.add_argument("--desde", help="first month of the ejercicio, e.g. 2025-09 (default: latest balance with notes)")
+    s.set_defaults(fn=cmd_balance_pdf)
 
     s = sub.add_parser("ipc", help="refresh INDEC's IPC series for the asamblea page (web/src/lib/ipc.ts)")
     s.set_defaults(fn=cmd_ipc)

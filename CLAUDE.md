@@ -43,10 +43,18 @@ Legal frame (Argentina; verify wording on InfoLEG before quoting it):
 - The ejercicio runs **September–August** (`config.EJERCICIO_START_MONTH`, as the administrator's balances do;
   the reglamento's art. 15 says January–December, raised as observation 2026-08-02). A month whose receipts
   come late is not wrong by itself; the year close is the real test. The yearly balances are in
-  `data/inbox/balances/` (`balance.py`, never published): `make ejercicio [DESDE=2025-09]` checks the balance's
+  `data/inbox/balances/` (`balance.py`; the PDF is never published): `make ejercicio [DESDE=2025-09]` checks the balance's
   arithmetic, its continuity with the previous one, that its expenses equal the liquidaciones of its months
-  (by concepto and fund), and the evidence of the whole ejercicio (open gastos, receipts over-used, unused or
-  dated in another ejercicio). Run it when a balance arrives and before closing an ejercicio.
+  (by concepto and fund; renamed/merged conceptos are listed apart), and the evidence of the whole ejercicio (open gastos, receipts over-used, unused or
+  dated in another ejercicio). Run it when a balance arrives and before closing an ejercicio. A re-issued balance
+  (same period, later upload) replaces the earlier one and the check lists what changed.
+- "Balance" page (`/balance`, owner decision 2026-11-26): the balance's **figures** (not the PDF) are published, each
+  row opened into the liquidación conceptos, months and expense lines behind it (`balance.rows`, tables of
+  `db/migrations/0011_balance.sql`), with the auditor's notes from `data/work/balance_notes.json`
+  (`schemas.BalanceNotes`, keyed by `BalanceRow.key`). Only balances with notes are published. Write a note for
+  every row (`make ejercicio` lists rows "sin nota"), for the vecinos, roles only, citing observation ids;
+  `verified` stays false until the owner reads them and says so. Liquidación conceptos are shown cleaned
+  (no unit next to a fine, no names in parentheses).
 
 What to check, every month and across months:
 - Every gasto backed by a receipt in the consorcio's name or a justified reimbursement, and by a payment

@@ -138,6 +138,12 @@ expense_lines(id, period_id, rubro, subcategoria, concepto, proveedor, cuit,
 tickets(id, page_id, fecha, proveedor, cuit, tipo_cmp, pto_vta, nro_cmp,
         total, medio_pago, source['qr','llm','manual'], confidence, verified)
 ticket_items(id, ticket_id, descripcion, cantidad, importe)
+-- yearly balance page (0011_balance.sql; figures + auditor notes, never the PDF)
+balances(id 'YYYY-MM' desde, hasta, version, saldo_inicial, saldo_final, total_gastos, fondo_*, cierre_json,
+         rubros_json, resumen, secciones_json, verified)
+balance_rows(id, balance_id, seccion, rubro, orden, concepto, detalle, importe, liquidaciones,
+             origen_json, meses_json, nota, observation_ids_json)
+balance_row_lines(row_id, expense_line_id)
 expense_ticket_links(expense_line_id, ticket_id, score, status['auto','verified','rejected'])
 tags(id, name) ; entity_tags(entity_type, entity_id, tag_id)
 reglamento_articles(id, numero, titulo, texto, page_ids_json)
