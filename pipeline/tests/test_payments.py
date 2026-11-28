@@ -142,3 +142,17 @@ def test_pending_cheque_description_never_names_the_beneficiary(monkeypatch):
     _setup(monkeypatch, {1: Comprobantes(tickets=[], cheques=[chq])})
     (p,) = collect_payments([doc])
     assert p.mv.kind == "cheque" and "Persona" not in p.mv.descripcion and "00001234" in p.mv.descripcion
+
+
+def test_movements_before_the_audit_start_are_left_out(monkeypatch):
+    # The August 2025 legajo carries the July 2025 statement: owner decision, not evidence.
+    aug = _doc(1, "2025-08", 30)
+    jul_mv = BankMovement(fecha="2025-07-15", descripcion="TRANSF. PINTURAS SA", importe=1000.0, page_nos=[24])
+    aug_mv = BankMovement(fecha="2025-08-05", descripcion="TRANSF. PINTURAS SA", importe=2000.0, page_nos=[25])
+    sts = [
+        BankStatement(banco=R, desde=f"2025-0{m}-01", hasta=f"2025-0{m}-31", saldo_inicial=0, saldo_final=0, creditos=0,
+                      debitos=0, page_nos=[p], movements=[mv])  # fmt: skip
+        for m, p, mv in ((7, 24, jul_mv), (8, 25, aug_mv))
+    ]
+    _setup(monkeypatch, {1: Comprobantes(tickets=[], bank=sts, cheques=[_cheque("09970001", 500.0, "2025-07-20", 17)])})
+    assert [p.mv.fecha for p in collect_payments([aug])] == ["2025-08-05"]

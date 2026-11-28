@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from .balance import arithmetic, continuity, load_balances, reconcile
+from .balance import arithmetic, changes, continuity, load_balances, reconcile, regroupings
 from .config import EJERCICIO_START_MONTH, ejercicio
 
 CENT = 0.01
@@ -59,6 +59,10 @@ def balance_section(desde: str) -> list[str]:
         return [*out, f"No hay balance del ejercicio que empieza en {desde} en data/inbox/balances/."]
     out.append(f"{cur.source}: {cur.desde} a {cur.hasta}, gastos {_m(cur.total_gastos)}, "
                f"saldo final {_m(cur.saldo_final)}, {cur.fondo.nombre or 'sin fondo'} {_m(cur.fondo.saldo_final)}")  # fmt: skip
+    for old in reversed(cur.reemplaza):
+        diff = changes(old, cur)
+        out.append(f"Reemplaza a {old.source}: " + ("mismas cifras." if not diff else f"{len(diff)} cambios"))
+        out += [f"  • {d}" for d in diff]
     problems = arithmetic(cur)
     out.append("Aritmética: " + ("cierra." if not problems else ""))
     out += [f"  • {p}" for p in problems]
@@ -79,6 +83,28 @@ def balance_section(desde: str) -> list[str]:
     else:
         out.append("Conciliación con las liquidaciones (por concepto y fondo): " + ("coincide." if not rec else ""))
         out += [f"  • {p}" for p in rec]
+        regroup = regroupings(cur, _liquidaciones())
+        if regroup:
+            out.append("Conceptos que el balance renombra o agrupa (los importes coinciden):")
+            out += [f"  • {p}" for p in regroup]
+    out += _notes_section(cur)
+    return out
+
+
+def _notes_section(cur) -> list[str]:
+    """The Balance page: is there a note for every row (balance_notes.json)?"""
+    from .balance import load_notes, rows
+
+    note = load_notes().balances.get(cur.desde)
+    if note is None:
+        return ["Página Balance: sin notas en balance_notes.json, no se publica."]
+    keys = [r.key for r in rows(cur, _liquidaciones())]
+    missing = [k for k in keys if k not in note.rows]
+    stale = sorted(set(note.rows) - set(keys))
+    out = [f"Página Balance: {len(keys) - len(missing)} de {len(keys)} renglones con nota"
+           + ("." if note.verified else " (sin verificar por la comisión).")]  # fmt: skip
+    out += [f"  • sin nota: {k}" for k in missing]
+    out += [f"  • nota sin renglón (¿cambió el concepto?): {k}" for k in stale]
     return out
 
 

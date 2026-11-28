@@ -183,6 +183,9 @@ export interface MonthlyStat {
   receipts: number;
   con_comprobante: number;
   lineas_sin_comprobante: number;
+  gastos_total: number; // every line of the liquidación, fund-paid included
+  comprobantes: number; // receipts of the month's legajo, presupuestos excluded
+  presupuestos: number;
 }
 export interface RubroStat {
   period: string;
@@ -324,4 +327,54 @@ export interface AskAnswer {
   columns: string[];
   rows: (string | number | null)[][];
   truncated: boolean;
+}
+
+export type BalanceSeccion = "ingreso" | "egreso" | "gasto" | "fondo_ingreso" | "fondo_egreso";
+export interface BalanceSummary {
+  id: string;
+  desde: string;
+  hasta: string;
+  version: string | null;
+  total_gastos: number;
+  saldo_final: number;
+  verified: number;
+}
+export interface BalanceLine {
+  id: number;
+  period_id: string;
+  concepto: string;
+  detalle: string | null;
+  importe: number;
+  fondo: number;
+  verified: number;
+  respaldado: number;
+  falta_comprobante: number;
+  falta_pago: number;
+}
+export interface BalanceRow {
+  id: number;
+  seccion: BalanceSeccion;
+  rubro: string | null;
+  orden: number;
+  concepto: string;
+  detalle: string | null;
+  importe: number;
+  liquidaciones: number;
+  origen: { concepto: string; importe: number; tipo: string }[];
+  meses: { period: string; importe: number }[];
+  nota: string | null;
+  observaciones: { id: string; titulo: string; estado: ObservationState }[];
+  lines: BalanceLine[];
+  respaldado: number;
+}
+export interface BalanceDetail extends BalanceSummary {
+  saldo_inicial: number;
+  fondo_nombre: string | null;
+  fondo_saldo_inicial: number | null;
+  fondo_saldo_final: number | null;
+  cierre: { concepto: string; importe: number }[];
+  rubros: { rubro: string; total: number }[];
+  resumen: string | null;
+  secciones: Record<string, string>;
+  rows: BalanceRow[];
 }

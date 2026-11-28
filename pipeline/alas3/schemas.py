@@ -541,6 +541,30 @@ class Observation(BaseModel):
     fecha_respuesta: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
+class BalanceRowNote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nota: str = Field(min_length=1, max_length=4000)  # es-AR, for the vecinos, roles only
+    observaciones: list[str] = Field(default_factory=list)  # Observation ids
+
+
+class BalanceNote(BaseModel):
+    """The auditor's explanation of one yearly balance, for the "Balance" page."""
+
+    model_config = ConfigDict(extra="forbid")
+    resumen: str = Field(min_length=1, max_length=6000)
+    verified: bool = False  # the owner read it and agrees
+    secciones: dict[str, str] = Field(default_factory=dict)  # "ingreso", "egreso", rubro name, "fondo"
+    rows: dict[str, BalanceRowNote] = Field(default_factory=dict)  # balance.BalanceRow.key
+
+
+class BalanceNotes(BaseModel):
+    """data/work/balance_notes.json: {"<desde YYYY-MM>": BalanceNote}. Only balances with an
+    entry are published (figures + these notes; the PDF never)."""
+
+    model_config = ConfigDict(extra="forbid")
+    balances: dict[str, BalanceNote] = Field(default_factory=dict)
+
+
 class ObservationLog(BaseModel):
     model_config = ConfigDict(extra="forbid")
     observations: list[Observation] = Field(default_factory=list)

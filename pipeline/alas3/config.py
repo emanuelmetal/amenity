@@ -33,6 +33,11 @@ PHASE_KINDS = ("reglamento", "liquidacion", "comprobantes", "acta")
 # data/inbox/balances/). NB: the Reglamento de Copropiedad, art. 15, says January–December.
 EJERCICIO_START_MONTH = 9
 
+# First month whose bank movements are payment evidence. The August 2025 legajo also carries
+# the July 2025 statement: owner decision (2026-11-26), those movements are left out entirely
+# (not matched, reviewed or published). The audit starts at the September 2025 liquidación.
+PAYMENTS_START = "2025-08"
+
 
 def ejercicio(period: str) -> str:
     """First month of the ejercicio a "YYYY-MM" month belongs to: 2026-03 -> "2025-09"."""

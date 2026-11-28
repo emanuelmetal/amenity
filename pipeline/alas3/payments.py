@@ -33,7 +33,7 @@ def cheque_id(c: Cheque) -> int:
 
 
 def collect_payments(manifests: list[DocumentManifest]) -> list[Payment]:
-    from .config import PHASE_KINDS
+    from .config import PAYMENTS_START, PHASE_KINDS
     from .extract import load_extract
     from .schemas import Comprobantes
 
@@ -71,7 +71,9 @@ def collect_payments(manifests: list[DocumentManifest]) -> list[Payment]:
         mv = BankMovement(fecha=c.fecha_pago, comprobante=c.numero, descripcion=f"Cheque de pago diferido N° {c.numero}",
                           importe=c.importe, kind="cheque", page_nos=[c.page])  # fmt: skip
         pending.append(Payment(cheque_id(c), cm, mv, c.banco, [(cm, c.page)], c))
-    return debits + pending
+    # Movements before PAYMENTS_START are dropped after the cheque pairing, so a cheque an
+    # old debit cleared does not come back as pending.
+    return [p for p in debits + pending if p.mv.period >= PAYMENTS_START]
 
 
 def cheque_aliases(payments: list[Payment]) -> dict[int, int]:

@@ -258,7 +258,14 @@ api.get("/stats/monthly", async (c) => {
             p.ingresos, p.egresos, p.saldo_inicial, p.saldo_final,
             (SELECT COUNT(*) FROM tickets t JOIN documents d ON d.id = t.document_id WHERE d.period = p.id) AS receipts,
             (SELECT COALESCE(SUM(e.importe),0) FROM expense_lines e WHERE e.period_id = p.id AND e.fondo = 0 AND ${BACKED("e")}) AS con_comprobante,
-            (SELECT COUNT(*) FROM expense_lines e WHERE e.period_id = p.id AND e.fondo = 0 AND NOT ${BACKED("e")}) AS lineas_sin_comprobante
+            (SELECT COUNT(*) FROM expense_lines e WHERE e.period_id = p.id AND e.fondo = 0 AND NOT ${BACKED("e")}) AS lineas_sin_comprobante,
+            -- Raw sums for "liquidación vs comprobantes": every line (fund-paid too) against every
+            -- receipt of the month's legajo, matched or not; presupuestos apart.
+            (SELECT COALESCE(SUM(e.importe),0) FROM expense_lines e WHERE e.period_id = p.id) AS gastos_total,
+            (SELECT COALESCE(SUM(t.total),0) FROM tickets t JOIN documents d ON d.id = t.document_id
+              WHERE d.period = p.id AND t.kind <> 'presupuesto') AS comprobantes,
+            (SELECT COALESCE(SUM(t.total),0) FROM tickets t JOIN documents d ON d.id = t.document_id
+              WHERE d.period = p.id AND t.kind = 'presupuesto') AS presupuestos
      FROM periods p ORDER BY p.id`,
   ).all();
   return c.json(results);
@@ -397,6 +404,70 @@ api.get("/observations", async (c) => {
       movements: gm.get(o.id) ?? [],
     })),
   );
+});
+
+// ---- Balance del ejercicio (db/migrations/0011_balance.sql) --------------------------------
+
+api.get("/balances", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, desde, hasta, version, total_gastos, saldo_final, verified FROM balances ORDER BY id DESC",
+  ).all();
+  return c.json(results);
+});
+
+const parse = (s: unknown, fallback: unknown) => {
+  try {
+    return typeof s === "string" ? JSON.parse(s) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+api.get("/balances/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!/^\d{4}-\d{2}$/.test(id)) return c.json({ error: "not found" }, 404);
+  const [head, rows, lines, obs] = await c.env.DB.batch([
+    c.env.DB.prepare("SELECT * FROM balances WHERE id = ?1").bind(id),
+    c.env.DB.prepare(
+      `SELECT r.id, r.seccion, r.rubro, r.orden, r.concepto, r.detalle, r.importe, r.liquidaciones, r.origen_json,
+              r.meses_json, r.nota, r.observation_ids_json
+       FROM balance_rows r WHERE r.balance_id = ?1 ORDER BY r.orden`,
+    ).bind(id),
+    // The published lines behind each row, with the same backing rules as Gastos / Análisis.
+    c.env.DB.prepare(
+      `SELECT bl.row_id, e.id, e.period_id, e.concepto, e.detalle, e.importe, e.fondo, e.verified,
+              ${BACKED("e")} AS respaldado, ${LACKS_RECEIPT("e")} AS falta_comprobante, ${LACKS_PAYMENT("e")} AS falta_pago
+       FROM balance_rows r JOIN balance_row_lines bl ON bl.row_id = r.id JOIN expense_lines e ON e.id = bl.expense_line_id
+       WHERE r.balance_id = ?1 ORDER BY e.period_id, e.importe DESC`,
+    ).bind(id),
+    c.env.DB.prepare(
+      `SELECT DISTINCT o.id, o.titulo, o.estado FROM balance_rows r, json_each(r.observation_ids_json) j
+       JOIN observations o ON o.id = j.value WHERE r.balance_id = ?1`,
+    ).bind(id),
+  ]);
+  const b = head.results[0] as Record<string, unknown> | undefined;
+  if (!b) return c.json({ error: "not found" }, 404);
+  const byRow = new Map<unknown, Record<string, unknown>[]>();
+  for (const { row_id, ...l } of lines.results as Record<string, unknown>[]) byRow.set(row_id, [...(byRow.get(row_id) ?? []), l]);
+  const obsById = new Map((obs.results as { id: string }[]).map((o) => [o.id, o]));
+  const { cierre_json, rubros_json, secciones_json, ...rest } = b;
+  return c.json({
+    ...rest,
+    cierre: parse(cierre_json, []),
+    rubros: parse(rubros_json, []),
+    secciones: parse(secciones_json, {}),
+    rows: (rows.results as Record<string, unknown>[]).map(({ origen_json, meses_json, observation_ids_json, ...r }) => {
+      const ls = byRow.get(r.id) ?? [];
+      return {
+        ...r,
+        origen: parse(origen_json, []),
+        meses: parse(meses_json, []),
+        observaciones: (parse(observation_ids_json, []) as string[]).map((o) => obsById.get(o)).filter(Boolean),
+        lines: ls,
+        respaldado: ls.reduce((s, l) => s + (l.respaldado ? Number(l.importe) : 0), 0),
+      };
+    }),
+  });
 });
 
 api.get("/reglamento", async (c) => {
