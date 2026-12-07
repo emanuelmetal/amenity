@@ -1,11 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { Empty } from "./components/ui";
 import Actas from "./pages/Actas";
-import Analisis from "./pages/Analisis";
 import Asamblea from "./pages/Asamblea";
 import Balance from "./pages/Balance";
 import Buscar from "./pages/Buscar";
@@ -17,12 +16,19 @@ import Inicio from "./pages/Inicio";
 import Observaciones from "./pages/Observaciones";
 import Pagina from "./pages/Pagina";
 import Preguntar from "./pages/Preguntar";
+import Preguntas from "./pages/Preguntas";
 import Reglamento from "./pages/Reglamento";
 import "./styles.css";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 5 * 60_000, retry: 1, refetchOnWindowFocus: false } },
 });
+
+// The page was called "Análisis": old links (with ?ver=…) still work.
+function AnalisisRedirect() {
+  const { search, hash } = useLocation();
+  return <Navigate to={`/preguntas${search}${hash}`} replace />;
+}
 
 const router = createBrowserRouter([
   {
@@ -31,7 +37,8 @@ const router = createBrowserRouter([
       { path: "/", element: <Inicio /> },
       { path: "/gastos", element: <Gastos /> },
       { path: "/comprobantes", element: <Comprobantes /> },
-      { path: "/analisis", element: <Analisis /> },
+      { path: "/preguntas", element: <Preguntas /> },
+      { path: "/analisis", element: <AnalisisRedirect /> },
       { path: "/observaciones", element: <Observaciones /> },
       { path: "/asamblea", element: <Asamblea /> },
       { path: "/balance", element: <Balance /> },

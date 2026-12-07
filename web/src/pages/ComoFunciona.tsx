@@ -64,7 +64,7 @@ export default function ComoFunciona() {
               acceso. Siempre se muestra la consulta usada, para que puedas revisarla.
             </li>
             <li>El portal no guarda tus preguntas; solo cuenta cuántas se hicieron en el día: hasta 20 por dispositivo con el enlace compartido, o por enlace si es un enlace por departamento.</li>
-            <li>No escribas datos personales en la pregunta. La respuesta puede tener errores: confirmá los números en Gastos o Análisis.</li>
+            <li>No escribas datos personales en la pregunta. La respuesta puede tener errores: confirmá los números en Gastos o en Preguntas de los vecinos.</li>
           </ul>
         </Card>
         <Card title="Privacidad">

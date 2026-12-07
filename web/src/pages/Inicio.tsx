@@ -69,7 +69,7 @@ export default function Inicio() {
           value={withReceipts ? withReceipts.lineas_sin_comprobante : "—"}
           footer={
             withReceipts ? (
-              <Link className="font-medium text-primary hover:underline" to="/analisis?ver=sin-comprobante">
+              <Link className="font-medium text-primary hover:underline" to="/preguntas?ver=sin-comprobante">
                 Ver cuáles
               </Link>
             ) : (
@@ -85,7 +85,7 @@ export default function Inicio() {
 
       <Card
         title="Gastos liquidados y comprobantes entregados"
-        actions={<Link className={`${buttonClass()} whitespace-nowrap`} to="/analisis?ver=sin-comprobante">Ver gastos sin respaldo</Link>}
+        actions={<Link className={`${buttonClass()} whitespace-nowrap`} to="/preguntas?ver=sin-comprobante">Ver gastos sin respaldo</Link>}
       >
         <LiquidacionVsComprobantesChart data={months} />
       </Card>

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Card, Empty, ErrorBox, Loading, PageHeader, Select, StatusTag } from "../components/ui";
+import { Card, Empty, ErrorBox, Loading, PageHeader, Select, StatusTag, useScrollToHash } from "../components/ui";
 import { api, type BalanceDetail, type BalanceRow, type BalanceSummary } from "../lib/api";
 import { formatDate, formatMoney, formatPeriod } from "../lib/format";
 import { ExpensePanel } from "./Gastos";
@@ -57,10 +57,11 @@ function Coverage({ r }: { r: BalanceRow }) {
 }
 
 function RowItem({ r, onLine }: { r: BalanceRow; onLine: (id: number) => void }) {
-  const [open, setOpen] = useState(false);
+  // A link to this row (#fila-<id>, e.g. from Preguntas de los vecinos) opens it.
+  const [open, setOpen] = useState(() => window.location.hash === `#fila-${r.id}`);
   const badges = rowBadges(r);
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li id={`fila-${r.id}`} className="scroll-mt-4 py-3 first:pt-0 last:pb-0">
       {/* Only the title line toggles: the observation badges below are links, never inside the button. */}
       <button className="flex w-full items-start justify-between gap-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="min-w-0 flex-1 font-medium text-gray-900">
@@ -174,6 +175,7 @@ export default function Balance() {
   const list = useQuery({ queryKey: ["balances"], queryFn: () => api<BalanceSummary[]>("/balances") });
   const current = id ?? list.data?.[0]?.id;
   const q = useQuery({ queryKey: ["balance", current], enabled: !!current, queryFn: () => api<BalanceDetail>(`/balances/${current}`) });
+  useScrollToHash(!!q.data);
 
   if (list.isLoading || q.isLoading) return <Loading />;
   if (list.error || q.error) return <ErrorBox error={list.error ?? q.error} />;

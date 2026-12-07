@@ -133,7 +133,7 @@ export default function Preguntar() {
           <p className="text-sm text-gray-700">{errorText(ask.error)}</p>
           <p className="mt-2 text-sm text-gray-500">
             También podés <Link className="text-primary hover:underline" to={`/buscar?q=${encodeURIComponent(asked)}`}>buscar el texto en los documentos</Link> o
-            revisar <Link className="text-primary hover:underline" to="/analisis">Análisis</Link>.
+            revisar <Link className="text-primary hover:underline" to="/preguntas">Preguntas de los vecinos</Link>.
           </p>
         </Card>
       ) : a ? (
@@ -172,7 +172,7 @@ export default function Preguntar() {
             <p>
               Respuesta generada automáticamente: el modelo puede interpretar mal la pregunta. Revisá la consulta y
               confirmá los números en <Link className="text-primary hover:underline" to="/gastos">Gastos</Link> o{" "}
-              <Link className="text-primary hover:underline" to="/analisis">Análisis</Link>.
+              <Link className="text-primary hover:underline" to="/preguntas">Preguntas de los vecinos</Link>.
             </p>
             <details>
               <summary className="inline-flex cursor-pointer items-center gap-1 text-gray-700"><Code size={14} /> Ver la consulta SQL</summary>

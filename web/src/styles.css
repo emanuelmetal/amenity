@@ -66,3 +66,19 @@ h1, h2, h3, h4, h5, h6 { color: var(--color-gray-900); font-weight: 600; }
 /* --- App additions (keep tokens above in sync with design/theme.css) --- */
 .tabular { font-variant-numeric: tabular-nums; }
 mark { background: var(--color-warning-subtle); color: var(--color-gray-900); border-radius: 2px; padding: 0 1px; }
+
+/* Preguntas de los vecinos: slide the answer open/closed where supported (Chrome: interpolate-size;
+   elsewhere it opens instantly). Closed content stays findable with Ctrl+F (content-visibility). */
+details.pregunta::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+details.pregunta:not([open])::details-content {
+  block-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  details.pregunta::details-content {
+    transition: block-size 0.25s ease-in-out, content-visibility 0.25s allow-discrete;
+  }
+}

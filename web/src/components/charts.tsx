@@ -237,7 +237,7 @@ export function LiquidacionVsComprobantesChart({ data }: { data: MonthlyStat[] }
         Sumas de cada mes tal como llegan: todas las líneas de la liquidación (también las pagadas con el fondo) y todos los
         comprobantes de su legajo, vinculados o no. Muchos comprobantes llegan en el legajo del mes siguiente; el control
         línea por línea está en{" "}
-        <Link to="/analisis?ver=sin-comprobante" className="font-medium text-primary hover:underline">Análisis</Link>.
+        <Link to="/preguntas?ver=sin-comprobante" className="font-medium text-primary hover:underline">Preguntas de los vecinos</Link>.
       </p>
       <TableView>
         <table className="w-full text-sm">

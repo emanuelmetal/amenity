@@ -133,6 +133,8 @@ class Ticket(BaseModel):
     cae: str | None = Field(None, pattern=r"^\d{8,20}$")
     total: float | None = Field(None, allow_inf_nan=False)
     medio_pago: str | None = None
+    # Time printed on the receipt, "HH:MM" or a span "HH:MM-HH:MM" (taxímetro: start-end of the trip).
+    hora: str | None = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d(-([01]\d|2[0-3]):[0-5]\d)?$")
     descripcion: str | None = None
     items: list[TicketItem] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
@@ -563,6 +565,43 @@ class BalanceNotes(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     balances: dict[str, BalanceNote] = Field(default_factory=dict)
+
+
+class PreguntaLink(BaseModel):
+    """A link to the page that shows the evidence (a site route, never an external URL)."""
+
+    model_config = ConfigDict(extra="forbid")
+    label: str = Field(min_length=1, max_length=120)
+    to: str = Field(pattern=r"^/[A-Za-z0-9/_\-?=&%.#]*$")
+
+
+# Live tables the "Preguntas de los vecinos" page can show under an answer (web/src/pages/Preguntas.tsx
+# VISTAS; web/server/api.ts /analyses/<vista>). Keep the three lists in sync.
+PREGUNTA_VISTAS = ("taxis-encargado", "rubro-por-anio", "sin-comprobante", "movimientos-sin-gasto")
+
+
+class Pregunta(BaseModel):
+    """One question a vecino asked, answered by the auditor for the "Preguntas de los vecinos"
+    page: es-AR, short (direct answer first), ASD-STE100 style, roles only."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")  # stable slug, used in ?p=<id>
+    fecha: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")  # when it was answered
+    pregunta: str = Field(min_length=1, max_length=300)
+    resumen: str = Field(min_length=1, max_length=400)  # the direct answer, one line
+    puntos: list[str] = Field(default_factory=list, max_length=6)  # short bullets
+    links: list[PreguntaLink] = Field(default_factory=list)
+    observaciones: list[str] = Field(default_factory=list)  # Observation ids
+    vista: Literal[PREGUNTA_VISTAS] | None = None  # type: ignore[valid-type]  # live table under the answer
+    verified: bool = False  # the owner read it and agrees
+
+
+class Preguntas(BaseModel):
+    """data/work/preguntas.json (git-ignored): published in full by every publish, in this
+    order (the page shows them as listed)."""
+
+    model_config = ConfigDict(extra="forbid")
+    preguntas: list[Pregunta] = Field(default_factory=list)
 
 
 class ObservationLog(BaseModel):
