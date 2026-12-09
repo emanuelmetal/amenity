@@ -1,19 +1,79 @@
 import { useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Card, Empty, ErrorBox, Loading, PageHeader, StatusTag } from "../components/ui";
+import { Button, Empty, ErrorBox, Loading, PageHeader, StatusTag } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, formatMoney, formatPeriod } from "../lib/format";
 
-const VIEWS = [
-  { slug: "taxis-encargado", title: "Taxis reintegrados al encargado", text: "Comprobantes de taxi y remís, por mes." },
-  { slug: "rubro-por-anio", title: "Gasto por rubro, año a año", text: "Total de cada rubro en cada año liquidado." },
-  { slug: "sin-comprobante", title: "Gastos sin respaldo completo", text: "Líneas de la liquidación a las que les falta el comprobante (factura, recibo o ticket) o el pago en el resumen bancario." },
-  { slug: "movimientos-sin-gasto", title: "Movimientos bancarios sin gasto", text: "Débitos del resumen bancario que todavía no están vinculados a ninguna línea de la liquidación." },
-] as const;
 
-type Slug = (typeof VIEWS)[number]["slug"];
+interface Pregunta {
+  id: string;
+  fecha: string;
+  pregunta: string;
+  resumen: string;
+  puntos: string[];
+  links: { label: string; to: string }[];
+  observaciones: { id: string; titulo: string; estado: string }[];
+  /** A live table shown under the answer (VISTAS). */
+  vista: Vista | null;
+  verified: number;
+}
 
-interface TaxiItem { id: number; fecha: string | null; period_id: string; proveedor: string | null; descripcion: string | null; total: number; verified: number }
+/** One question of the accordion: a native <details> (findable with Ctrl+F while closed,
+ *  keyboard and screen-reader ready). The chevron sits right before the label. */
+function Item({ id, open, onToggle, title, children }: {
+  id: string; open: boolean; onToggle: (open: boolean) => void; title: string; children: ReactNode;
+}) {
+  return (
+    <details
+      id={id}
+      open={open}
+      onToggle={(e) => onToggle(e.currentTarget.open)}
+      className="pregunta group scroll-mt-4 border-b border-gray-200 last:border-b-0"
+    >
+      <summary className="flex cursor-pointer list-none items-start gap-2 px-4 py-3 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={18} aria-hidden className="mt-0.5 shrink-0 text-gray-400 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+        <span className="min-w-0 flex-1 font-medium text-gray-900">{title}</span>
+      </summary>
+      <div className="pb-5">{children}</div>
+    </details>
+  );
+}
+
+function Respuesta({ p }: { p: Pregunta }) {
+  const links = [
+    ...p.links.map((l) => ({ key: l.to, to: l.to, label: l.label })),
+    ...p.observaciones
+      .filter((o) => !p.links.some((l) => l.to === `/observaciones#obs-${o.id}`))
+      .map((o) => ({ key: o.id, to: `/observaciones#obs-${o.id}`, label: `Observación: ${o.titulo}` })),
+  ];
+  return (
+    <div className="space-y-3 px-4 pl-10">
+      <p className={p.vista ? "text-sm" : "text-lg font-semibold text-gray-900"}>{p.resumen}</p>
+      {p.puntos.length > 0 && (
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-700">
+          {p.puntos.map((t) => <li key={t}>{t}</li>)}
+        </ul>
+      )}
+      {links.length > 0 && (
+        <p className="text-sm">
+          <span className="text-gray-500">Para ver el detalle: </span>
+          {links.map((l, i) => (
+            <span key={l.key}>
+              {i > 0 && " · "}
+              <Link className="text-primary hover:underline" to={l.to}>{l.label}</Link>
+            </span>
+          ))}
+        </p>
+      )}
+      {!p.vista && <p className="text-xs text-gray-400">Respondida el {formatDate(p.fecha)}.</p>}
+    </div>
+  );
+}
+
+
+interface TaxiItem { id: number; fecha: string | null; hora: string | null; period_id: string; proveedor: string | null; descripcion: string | null; total: number; verified: number }
 interface RubroYear { anio: string; rubro: string; total: number; meses: number }
 interface MissingLine { id: number; period_id: string; rubro: string; concepto: string; detalle: string | null; importe: number; falta_comprobante: number; falta_pago: number }
 interface BankItem { descripcion: string; importe: number; cantidad: number }
@@ -52,11 +112,13 @@ function Taxis() {
         </tbody>
       </table>
       <table className="w-full text-sm">
-        <thead className="bg-gray-50"><tr><th className={th}>Fecha</th><th className={th}>Motivo</th><th className={th}>Estado</th><th className={thR}>Importe</th></tr></thead>
+        <thead className="bg-gray-50"><tr><th className={th}>Fecha</th><th className={th}>Hora</th><th className={th}>Motivo</th><th className={th}>Estado</th><th className={thR}>Importe</th></tr></thead>
         <tbody className="divide-y divide-gray-200">
           {items.map((t) => (
             <tr key={t.id}>
               <td className={`${td} whitespace-nowrap`}>{t.fecha ? formatDate(t.fecha) : formatPeriod(t.period_id)}</td>
+              {/* "16:09-16:16": the taxímetro's start and end of the trip. */}
+              <td className={`${td} tabular whitespace-nowrap`}>{t.hora ? t.hora.replace("-", " a ") : "—"}</td>
               <td className={td}><Link className="text-gray-900 hover:text-primary" to={`/comprobantes?id=${t.id}`}>{t.descripcion ?? t.proveedor ?? "Taxi"}</Link></td>
               <td className={td}><StatusTag status={t.verified ? "verificado" : "sin-verificar"} /></td>
               <td className={tdR}>{formatMoney(t.total)}</td>
@@ -218,34 +280,64 @@ function MovimientosSinGasto() {
   );
 }
 
-export default function Analisis() {
-  const [params, setParams] = useSearchParams();
-  const view = (VIEWS.find((v) => v.slug === params.get("ver"))?.slug ?? VIEWS[0].slug) as Slug;
-  const current = VIEWS.find((v) => v.slug === view)!;
+/** The live tables an answer can show (schemas.PREGUNTA_VISTAS, api.ts ANALYSES). */
+const VISTAS = {
+  "taxis-encargado": Taxis,
+  "rubro-por-anio": RubroPorAnio,
+  "sin-comprobante": SinComprobante,
+  "movimientos-sin-gasto": MovimientosSinGasto,
+} as const;
+type Vista = keyof typeof VISTAS;
+
+export default function Preguntas() {
+  const [params] = useSearchParams();
+  const q = useQuery({ queryKey: ["preguntas"], queryFn: () => api<Pregunta[]>("/preguntas") });
+  const preguntas = q.data ?? [];
+  // ?p=<id> opens one; old links used ?ver=<vista>, which is now that question's id.
+  const linked = params.get("p") ?? params.get("ver");
+  const [open, setOpen] = useState<Set<string>>(() => new Set(linked ? [linked] : []));
+  const setItem = (id: string, isOpen: boolean) =>
+    setOpen((prev) => {
+      if (prev.has(id) === isOpen) return prev;
+      const next = new Set(prev);
+      if (isOpen) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const allOpen = preguntas.length > 0 && preguntas.every((p) => open.has(p.id));
+
+  // Bring a linked question into view once the list is there.
+  const ready = !q.isLoading;
+  useEffect(() => {
+    if (ready && linked) document.getElementById(`p-${linked}`)?.scrollIntoView({ block: "start" });
+  }, [ready, linked]);
+
   return (
     <>
-      <PageHeader title="Análisis" subtitle="Preguntas frecuentes sobre los gastos, respondidas con los datos publicados." />
-      <div className="flex flex-wrap gap-2" role="tablist">
-        {VIEWS.map((v) => (
-          <button
-            key={v.slug}
-            role="tab"
-            aria-selected={v.slug === view}
-            onClick={() => setParams({ ver: v.slug }, { replace: true })}
-            className={`h-9 rounded-lg border px-3 text-sm ${v.slug === view ? "border-primary font-semibold text-primary" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"}`}
-          >
-            {v.title}
-          </button>
-        ))}
-      </div>
-      <Card bodyClassName="px-0 py-5">
-        <h2 className="px-6 text-lg font-semibold text-gray-900">{current.title}</h2>
-        <p className="mb-4 px-6 text-sm">{current.text}</p>
-        {view === "taxis-encargado" && <Taxis />}
-        {view === "rubro-por-anio" && <RubroPorAnio />}
-        {view === "sin-comprobante" && <SinComprobante />}
-        {view === "movimientos-sin-gasto" && <MovimientosSinGasto />}
-      </Card>
+      <PageHeader
+        title="Preguntas de los vecinos"
+        subtitle="Preguntas sobre los gastos, respondidas con los datos publicados. Tocá una pregunta para ver la respuesta y los documentos que la respaldan."
+        actions={
+          <Button type="button" aria-expanded={allOpen} onClick={() => setOpen(allOpen ? new Set() : new Set(preguntas.map((p) => p.id)))}>
+            {allOpen ? "Cerrar todas" : "Abrir todas"}
+          </Button>
+        }
+      />
+      {q.error && <ErrorBox error={q.error} />}
+      <section aria-label="Preguntas" className="rounded-lg border border-gray-200 bg-white">
+        {q.isLoading && <Loading />}
+        {ready && !q.error && !preguntas.length && <Empty>Todavía no hay preguntas respondidas.</Empty>}
+        {preguntas.map((p) => {
+          const Tabla = p.vista ? VISTAS[p.vista] : null;
+          return (
+            <Item key={p.id} id={`p-${p.id}`} open={open.has(p.id)} onToggle={(o) => setItem(p.id, o)} title={p.pregunta}>
+              <Respuesta p={p} />
+              {/* Loaded only when opened: each table runs its own query. */}
+              {Tabla && open.has(p.id) && <div className="mt-4"><Tabla /></div>}
+            </Item>
+          );
+        })}
+      </section>
     </>
   );
 }

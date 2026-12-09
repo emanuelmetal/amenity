@@ -79,6 +79,8 @@ api.get("/expenses", async (c) => {
   };
   addIn("e.period_id", c.req.queries("period"));
   addIn("e.rubro", c.req.queries("rubro"));
+  // ?id=…&id=… : exactly the lines an answer in Preguntas de los vecinos points at.
+  addIn("e.id", c.req.queries("id")?.filter((v) => /^\d{1,17}$/.test(v)));
   if (q.sin_comprobante === "1") {
     // Only meaningful for periods whose receipts were uploaded; the client says so.
     where.push(`NOT ${BACKED("e")}`);
@@ -294,11 +296,11 @@ const ANALYSES = new Map<string, (db: DB) => Promise<unknown>>(Object.entries({
   // "Taxis reintegrados al encargado": receipts tagged movilidad/taxi, by month.
   "taxis-encargado": async (db: DB) => {
     const { results } = await db.prepare(
-      `SELECT t.id, t.fecha, t.period_id, t.proveedor, t.descripcion, t.total, t.verified, ${PUBLIC_PAGE("t.page_id")} AS page_id
+      `SELECT t.id, t.fecha, t.hora, t.period_id, t.proveedor, t.descripcion, t.total, t.verified, ${PUBLIC_PAGE("t.page_id")} AS page_id
        FROM tickets t
        JOIN entity_tags et ON et.entity_type = 'ticket' AND et.entity_id = t.id
        JOIN tags g ON g.id = et.tag_id AND g.name = 'movilidad/taxi'
-       ORDER BY t.fecha`,
+       ORDER BY t.fecha, t.hora`,
     ).all();
     return { items: results };
   },
@@ -406,6 +408,40 @@ api.get("/observations", async (c) => {
   );
 });
 
+// ---- Preguntas de los vecinos (db/migrations/0012_preguntas.sql) ----------------------------
+
+// Question links point inside the site only; anything else is dropped (defense in depth: the
+// pipeline already refuses them).
+const SITE_ROUTE = /^\/(gastos|comprobantes|balance|observaciones|actas|reglamento|paginas\/|asamblea|preguntas|buscar)/;
+
+api.get("/preguntas", async (c) => {
+  const [preguntas, obs] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "SELECT id, fecha, pregunta, resumen, puntos_json, links_json, observation_ids_json, vista, verified FROM preguntas ORDER BY orden",
+    ),
+    c.env.DB.prepare(
+      `SELECT DISTINCT p.id AS pregunta, o.id, o.titulo, o.estado FROM preguntas p, json_each(p.observation_ids_json) j
+       JOIN observations o ON o.id = j.value`,
+    ),
+  ]);
+  type Row = { id: string; fecha: string; pregunta: string; resumen: string; puntos_json: string; links_json: string; vista: string | null; verified: number };
+  type Obs = { pregunta: string; id: string; titulo: string; estado: string };
+  return c.json(
+    (preguntas.results as Row[]).map((p) => ({
+      id: p.id,
+      fecha: p.fecha,
+      pregunta: p.pregunta,
+      resumen: p.resumen,
+      puntos: parse(p.puntos_json, []) as string[],
+      links: (parse(p.links_json, []) as { label: string; to: string }[]).filter((l) => typeof l.to === "string" && SITE_ROUTE.test(l.to)),
+      observaciones: (obs.results as Obs[]).filter((o) => o.pregunta === p.id).map(({ id, titulo, estado }) => ({ id, titulo, estado })),
+      // Only a live table the server offers (ANALYSES); anything else shows the answer alone.
+      vista: p.vista && ANALYSES.has(p.vista) ? p.vista : null,
+      verified: p.verified,
+    })),
+  );
+});
+
 // ---- Balance del ejercicio (db/migrations/0011_balance.sql) --------------------------------
 
 api.get("/balances", async (c) => {
@@ -433,7 +469,7 @@ api.get("/balances/:id", async (c) => {
               r.meses_json, r.nota, r.observation_ids_json
        FROM balance_rows r WHERE r.balance_id = ?1 ORDER BY r.orden`,
     ).bind(id),
-    // The published lines behind each row, with the same backing rules as Gastos / Análisis.
+    // The published lines behind each row, with the same backing rules as Gastos / Preguntas.
     c.env.DB.prepare(
       `SELECT bl.row_id, e.id, e.period_id, e.concepto, e.detalle, e.importe, e.fondo, e.verified,
               ${BACKED("e")} AS respaldado, ${LACKS_RECEIPT("e")} AS falta_comprobante, ${LACKS_PAYMENT("e")} AS falta_pago

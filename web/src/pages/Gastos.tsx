@@ -175,6 +175,7 @@ export default function Gastos() {
   const period = params.getAll("period");
   const rubro = params.getAll("rubro");
   const sinComprobante = params.get("sin_comprobante") === "1";
+  const ids = params.getAll("id");
   const sort = params.get("sort") ?? "period";
   const dir = params.get("dir") ?? "desc";
   const page = Number(params.get("page") ?? 1);
@@ -204,8 +205,8 @@ export default function Gastos() {
     .map((p) => ({ value: p.id, label: formatPeriod(p.id), group: p.id.slice(0, 4) }));
   const rubroOptions = (rubros.data ?? []).map((r) => ({ value: r.rubro, label: r.rubro }));
   const data = useQuery({
-    queryKey: ["expenses", period, rubro, q, sort, dir, page, sinComprobante],
-    queryFn: () => api<ExpensePage>("/expenses", { period, rubro, q, sort, dir, page, sin_comprobante: sinComprobante ? "1" : "" }),
+    queryKey: ["expenses", period, rubro, q, sort, dir, page, sinComprobante, ids],
+    queryFn: () => api<ExpensePage>("/expenses", { period, rubro, q, sort, dir, page, sin_comprobante: sinComprobante ? "1" : "", id: ids }),
     placeholderData: keepPreviousData,
   });
 
@@ -229,6 +230,12 @@ export default function Gastos() {
           </>
         }
       />
+      {ids.length > 0 && (
+        <p className="text-sm text-gray-700">
+          Mostrando {ids.length} {ids.length === 1 ? "gasto elegido" : "gastos elegidos"}.{" "}
+          <button className="text-primary hover:underline" onClick={() => set({ id: [] })}>Ver todos los gastos</button>
+        </p>
+      )}
       <Card bodyClassName="p-0">
         {data.isLoading ? (
           <Loading />

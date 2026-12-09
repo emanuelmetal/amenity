@@ -140,17 +140,41 @@ def _balance_sql(balances: list, liquidaciones: dict, line_ids: dict[str, list[i
     return stmts
 
 
+def _preguntas_sql(data, obs_ids: set[str]) -> list[str]:
+    """The "Preguntas de los vecinos" page (preguntas.py), replaced in full. Refuses to publish a
+    link outside the site or an observation that is not published."""
+    from .preguntas import check, ste_report
+
+    problems = check(data, obs_ids)
+    if problems:
+        raise SystemExit("preguntas.json:\n  " + "\n  ".join(problems))
+    for w in ste_report(data):
+        print(f"  warning: pregunta {w}")
+    stmts = ["DELETE FROM preguntas;"]
+    for i, p in enumerate(data.preguntas):
+        links = [{"label": redact_text(lk.label), "to": lk.to} for lk in p.links]
+        stmts.append(
+            "INSERT INTO preguntas (id, orden, fecha, pregunta, resumen, puntos_json, links_json, observation_ids_json, vista, verified) VALUES "
+            f"({q(p.id)}, {i}, {q(p.fecha)}, {qr(p.pregunta)}, {qr(p.resumen)}, "
+            f"{q(json.dumps([redact_text(t) for t in p.puntos], ensure_ascii=False))}, "
+            f"{q(json.dumps(links, ensure_ascii=False))}, {q(json.dumps(p.observaciones))}, {q(p.vista)}, {q(p.verified)});"
+        )
+    return stmts
+
+
 def build_sql(
     manifests: list[DocumentManifest],
     review: ReviewState | None = None,
     observations: ObservationLog | None = None,
     book: ActaBook | None = None,
     balance_notes=None,
+    preguntas=None,
 ) -> str:
     """`review`: human decisions from review.json (verified lines/receipts, link decisions).
     `observations`: the auditor's log; None leaves the published observations as they are.
     `book`: the actas transcription (actas.py); None reads data/work/extract/actas.json.
-    `balance_notes`: balance_notes.json; None leaves the published balances as they are."""
+    `balance_notes`: balance_notes.json; None leaves the published balances as they are.
+    `preguntas`: preguntas.json; None leaves the published questions as they are."""
     book = book if book is not None else load_book()
     review = review or ReviewState()
     verified_lines = set(review.lines_verified)
@@ -251,6 +275,9 @@ def build_sql(
 
         obs_ids = {o.id for o in observations.observations if o.estado != "descartada"} if observations else set()
         stmts += _balance_sql(load_balances(), liquidaciones, liq_line_ids, balance_notes, obs_ids)
+    if preguntas is not None:
+        obs_ids = {o.id for o in observations.observations if o.estado != "descartada"} if observations else set()
+        stmts += _preguntas_sql(preguntas, obs_ids)
     stmts.append((REPO / "db" / "rebuild_fts.sql").read_text())
     return "\n".join(stmts) + "\n"
 
@@ -348,17 +375,17 @@ def _receipts_sql(manifests: list[DocumentManifest], review: ReviewState) -> lis
             verified = t.verified or tid in review.tickets_verified
             stmts.append(
                 "INSERT INTO tickets (id, document_id, page_id, page_ids_json, kind, letra, fecha, proveedor, cuit, "
-                "tipo_cmp, pto_vta, nro_cmp, cae, total, medio_pago, descripcion, period_id, subcategoria, source, "
+                "tipo_cmp, pto_vta, nro_cmp, cae, total, medio_pago, hora, descripcion, period_id, subcategoria, source, "
                 "confidence, verified) VALUES "
                 f"({tid}, {m.id}, {page_ids[0]}, {q(json.dumps(page_ids))}, {q(t.kind)}, {q(t.letra)}, {q(t.fecha)}, "
                 f"{qr(t.proveedor)}, {qr(t.cuit)}, {q(t.tipo_cmp)}, {q(t.pto_vta)}, {q(t.nro_cmp)}, {q(t.cae)}, "
-                f"{q(t.total)}, {qr(t.medio_pago)}, {qr(t.descripcion)}, {q(t.period)}, {q(t.subcategoria)}, "
+                f"{q(t.total)}, {qr(t.medio_pago)}, {q(t.hora)}, {qr(t.descripcion)}, {q(t.period)}, {q(t.subcategoria)}, "
                 f"{q(t.source)}, {q(t.confidence)}, {q(verified)}) "
                 "ON CONFLICT(id) DO UPDATE SET document_id=excluded.document_id, page_id=excluded.page_id, "
                 "page_ids_json=excluded.page_ids_json, kind=excluded.kind, letra=excluded.letra, fecha=excluded.fecha, "
                 "proveedor=excluded.proveedor, cuit=excluded.cuit, tipo_cmp=excluded.tipo_cmp, pto_vta=excluded.pto_vta, "
                 "nro_cmp=excluded.nro_cmp, cae=excluded.cae, total=excluded.total, medio_pago=excluded.medio_pago, "
-                "descripcion=excluded.descripcion, period_id=excluded.period_id, subcategoria=excluded.subcategoria, "
+                "hora=excluded.hora, descripcion=excluded.descripcion, period_id=excluded.period_id, subcategoria=excluded.subcategoria, "
                 "source=excluded.source, confidence=excluded.confidence, verified=excluded.verified;"
             )
             stmts.append(f"DELETE FROM ticket_items WHERE ticket_id = {tid};")
@@ -509,11 +536,12 @@ def publish(local: bool) -> None:
     from .balance import load_notes
     from .match import collect_movements
     from .observations import load_observations
+    from .preguntas import load_preguntas
     from .review import sync_cheque_decisions
 
     sql_path.write_text(
         build_sql(manifests, sync_cheque_decisions(collect_movements(manifests)[1]), load_observations(),
-                  balance_notes=load_notes())  # fmt: skip
+                  balance_notes=load_notes(), preguntas=load_preguntas())  # fmt: skip
     )
     wrangler.d1_file(sql_path, local)
 

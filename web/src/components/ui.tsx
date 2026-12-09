@@ -245,3 +245,12 @@ export function MultiSelect({ label, allLabel, plural, options, value, onChange,
     </div>
   );
 }
+
+/** Scrolls to the element named by the URL hash (e.g. #obs-2026-07-02) once the page data is in. */
+export function useScrollToHash(ready: boolean) {
+  useEffect(() => {
+    if (!ready || !window.location.hash) return;
+    const el = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+    el?.scrollIntoView({ block: "start" });
+  }, [ready]);
+}

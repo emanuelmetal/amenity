@@ -427,6 +427,40 @@ describe("api", () => {
     expect((await get("/api/balances/2024-09")).status).toBe(404);
     expect((await get("/api/balances/x'or'1")).status).toBe(404);
   });
+
+  it("filters expenses by exact line ids, ignoring anything that is not a number", async () => {
+    const all = (await get("/api/expenses")).body;
+    const first = all.rows[0].id;
+    const one = (await get(`/api/expenses?id=${first}&id=1%20OR%201=1`)).body;
+    expect(one.rows.map((r: any) => r.id)).toEqual([first]);
+  });
+
+  it("lists the vecinos' questions with their published observations and site links only", async () => {
+    raw.exec(`
+      INSERT INTO observations (id, period_id, tipo, titulo, detalle, estado, fecha)
+        VALUES ('2026-07-02', '2026-07', 'otro', 'Transferencia', 'detalle', 'abierta', '2026-11-26');
+      INSERT INTO preguntas (id, orden, fecha, pregunta, resumen, puntos_json, links_json, observation_ids_json, verified)
+        VALUES ('fotocopias', 0, '2026-12-07', '¿Es real?', 'Sí.', '["Uno.","Dos."]',
+                '[{"label":"Gastos","to":"/gastos?q=FOTOCOPIAS"},{"label":"Afuera","to":"https://example.com"},{"label":"JS","to":"javascript:alert(1)"}]',
+                '["2026-07-02","nope"]', 0);
+    `);
+    const [p] = (await get("/api/preguntas")).body;
+    expect(p).toMatchObject({ id: "fotocopias", resumen: "Sí.", puntos: ["Uno.", "Dos."], verified: 0 });
+    expect(p.links).toEqual([{ label: "Gastos", to: "/gastos?q=FOTOCOPIAS" }]);
+    expect(p.observaciones).toEqual([{ id: "2026-07-02", titulo: "Transferencia", estado: "abierta" }]);
+    expect(p).not.toHaveProperty("links_json");
+    expect(p.vista).toBeNull();
+  });
+
+  it("orders the questions as stored and only offers live tables the server has", async () => {
+    raw.exec(`
+      INSERT INTO preguntas (id, orden, fecha, pregunta, resumen, vista) VALUES
+        ('segunda', 1, '2026-12-01', '¿B?', 'B.', 'nope'),
+        ('taxis-encargado', 0, '2026-12-07', '¿Taxis?', 'Por mes.', 'taxis-encargado');
+    `);
+    const rows = (await get("/api/preguntas")).body;
+    expect(rows.map((r: any) => [r.id, r.vista])).toEqual([["taxis-encargado", "taxis-encargado"], ["segunda", null]]);
+  });
 });
 
 describe("toFtsQuery", () => {

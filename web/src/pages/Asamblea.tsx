@@ -245,7 +245,7 @@ export default function Asamblea() {
         <Related obs={obs} match={/honorario/i} />
       </Section>
 
-      <Section title="Respaldo documental de cada gasto" actions={<Link className={`${link} text-sm print:hidden`} to="/analisis?ver=sin-comprobante">Ver cuáles</Link>}>
+      <Section title="Respaldo documental de cada gasto" actions={<Link className={`${link} text-sm print:hidden`} to="/preguntas?ver=sin-comprobante">Ver cuáles</Link>}>
         <Conclusion>
           {cov == null ? (
             "No hay gastos en el ejercicio."

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { Comments } from "../components/Comments";
 import { ReceiptDetail } from "../components/ReceiptDetail";
-import { Card, Empty, ErrorBox, Loading, MultiSelect, PageHeader, Select, SidePanel } from "../components/ui";
+import { Card, Empty, ErrorBox, Loading, MultiSelect, PageHeader, Select, SidePanel, useScrollToHash } from "../components/ui";
 import { api, type Observation, type ObservationState } from "../lib/api";
 import { formatDate, formatMoney, formatPeriod } from "../lib/format";
 import { ExpensePanel } from "./Gastos";
@@ -30,7 +30,7 @@ function ObservationCard({ o, onLine, onTicket }: { o: Observation; onLine: (id:
   const [showComments, setShowComments] = useState(false);
   return (
     <Card>
-      <div className="space-y-3">
+      <div id={`obs-${o.id}`} className="scroll-mt-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
@@ -127,6 +127,7 @@ export default function Observaciones() {
   };
 
   const all = useQuery({ queryKey: ["observations"], queryFn: () => api<Observation[]>("/observations") });
+  useScrollToHash(!!all.data);
   const rows = (all.data ?? []).filter((o) => (!period.length || period.includes(o.period_id)) && (!estado || o.estado === estado));
   const periodOptions = [...new Set((all.data ?? []).map((o) => o.period_id))]
     .sort()
