@@ -3,7 +3,7 @@ import { CalendarCheck, HandCoins, ShoppingBag, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { SaldoChart } from "../components/charts";
-import { Button, Card, Empty, ErrorBox, KpiTile, Loading, PageHeader, Select, StatusTag, useScrollToHash } from "../components/ui";
+import { Button, Card, Empty, ErrorBox, KpiTile, Loading, PageHeader, Select, useScrollToHash } from "../components/ui";
 import { api, type Salon, type SalonMovimiento, type SalonTipo } from "../lib/api";
 import { formatDate, formatMoney, formatPeriod } from "../lib/format";
 import { hasDiff, resumen, saldosPorMes } from "../lib/salones";
@@ -103,7 +103,6 @@ function Seccion({ s, ejercicio }: { s: Salon; ejercicio: string }) {
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-semibold text-gray-900">{s.nombre}</h2>
-      {!s.verified && <StatusTag status="sin-verificar" />}
     </div>
   );
   if (!rows.length) {

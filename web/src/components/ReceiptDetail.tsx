@@ -11,10 +11,15 @@ export function kindLabel(kind: string, letra: string | null): string {
   return `${TICKET_KIND_LABEL[kind] ?? kind}${letra ? ` ${letra}` : ""}`;
 }
 
-/** Status of an expense <-> receipt link as shown to neighbours. */
-export function linkStatus(status: string, score: number): "verificado" | "auto" | "posible" {
-  if (status === "verified") return "verificado";
+/** Tag of an expense <-> receipt link: none when a person confirmed it. */
+function linkStatus(status: string, score: number): "auto" | "posible" | null {
+  if (status === "verified") return null;
   return score >= 0.9 ? "auto" : "posible";
+}
+
+export function LinkTag({ status, score }: { status: string; score: number }) {
+  const s = linkStatus(status, score);
+  return s && <StatusTag status={s} />;
 }
 
 export function ReceiptDetail({ id }: { id: number }) {
@@ -37,8 +42,6 @@ export function ReceiptDetail({ id }: { id: number }) {
         <div className="tabular text-xl font-semibold text-gray-900">{formatMoney(t.total)}</div>
       </div>
       <dl className="grid grid-cols-2 gap-2 text-sm">
-        <dt>Estado</dt>
-        <dd><StatusTag status={t.verified ? "verificado" : "sin-verificar"} /></dd>
         <dt>Origen de los datos</dt>
         <dd className="text-gray-900">{t.source === "qr" ? "Código QR de ARCA (exacto)" : "Transcripción de la imagen"}</dd>
         {t.cuit && (
@@ -91,7 +94,7 @@ export function ReceiptDetail({ id }: { id: number }) {
                   </Link>
                   {l.detalle && <span className="block text-xs">{l.detalle}</span>}
                   <span className="mt-1 flex items-center gap-2 text-xs">
-                    {formatPeriod(l.period_id)} · {l.rubro} <StatusTag status={linkStatus(l.status, l.score)} />
+                    {formatPeriod(l.period_id)} · {l.rubro} <LinkTag status={l.status} score={l.score} />
                   </span>
                 </span>
                 <span className="tabular whitespace-nowrap font-semibold text-gray-900">{formatMoney(l.importe)}</span>

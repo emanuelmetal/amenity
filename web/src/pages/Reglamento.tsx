@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
 import { Comments } from "../components/Comments";
 import { PageViewer } from "../components/PageViewer";
-import { Button, Card, Empty, ErrorBox, Input, Loading, PageHeader, StatusTag } from "../components/ui";
+import { Button, Card, Empty, ErrorBox, Input, Loading, PageHeader } from "../components/ui";
 import { api, type Article, type ArticleIndex } from "../lib/api";
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -24,7 +24,6 @@ function ArticleView({ id }: { id: string }) {
           <h2 className="text-lg font-semibold text-gray-900">{a.titulo || `Artículo ${a.numero}`}</h2>
         </div>
         <div className="flex items-center gap-2">
-          {!a.verified && <StatusTag status="sin-verificar" />}
           {first && (
             <Button onClick={() => setShowScan((s) => !s)}>
               <FileText size={16} /> {showScan ? "Ocultar original" : "Ver original"}

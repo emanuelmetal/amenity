@@ -15,8 +15,8 @@ export default function ComoFunciona() {
         <Card title="¿De dónde salen los datos?">
           <p>
             De los PDF y escaneos que envía la administración. Un proceso automático lee cada página y separa las líneas de gasto y los
-            artículos. Como la lectura automática puede equivocarse, cada dato tiene un estado: <strong>Verificado</strong> si lo revisó una
-            persona de la comisión, o <strong>Sin verificar</strong> si todavía no. Ante cualquier duda, siempre podés abrir la página original.
+            artículos. La lectura automática puede equivocarse, y no todos los datos fueron revisados por una persona. Ante cualquier duda,
+            siempre podés abrir la página original.
           </p>
         </Card>
         <Card title="¿Cómo se entra?">

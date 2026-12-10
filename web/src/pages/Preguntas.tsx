@@ -181,7 +181,7 @@ function Taxis() {
         </tbody>
       </table>
       <table className="w-full text-sm">
-        <thead className="bg-gray-50"><tr><th className={th}>Fecha</th><th className={th}>Hora</th><th className={th}>Motivo</th><th className={th}>Estado</th><th className={thR}>Importe</th></tr></thead>
+        <thead className="bg-gray-50"><tr><th className={th}>Fecha</th><th className={th}>Hora</th><th className={th}>Motivo</th><th className={thR}>Importe</th></tr></thead>
         <tbody className="divide-y divide-gray-200">
           {items.map((t) => (
             <tr key={t.id}>
@@ -189,7 +189,6 @@ function Taxis() {
               {/* "16:09-16:16": the taxímetro's start and end of the trip. */}
               <td className={`${td} tabular whitespace-nowrap`}>{t.hora ? t.hora.replace("-", " a ") : "—"}</td>
               <td className={td}><Link className="text-gray-900 hover:text-primary" to={`/comprobantes?id=${t.id}`}>{t.descripcion ?? t.proveedor ?? "Taxi"}</Link></td>
-              <td className={td}><StatusTag status={t.verified ? "verificado" : "sin-verificar"} /></td>
               <td className={tdR}>{formatMoney(t.total)}</td>
             </tr>
           ))}

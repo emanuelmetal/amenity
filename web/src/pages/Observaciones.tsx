@@ -36,7 +36,7 @@ function ObservationCard({ o, onLine, onTicket }: { o: Observation; onLine: (id:
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
               <span className="tabular">{o.id}</span>
               <span className="rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-700">{o.tipo}</span>
-              <StateTag estado={o.estado} />
+              {o.estado !== "abierta" && <StateTag estado={o.estado} />}
               <span>Registrada el {formatDate(o.fecha)}</span>
             </div>
             <h3 className="font-semibold text-gray-900">{o.titulo}</h3>

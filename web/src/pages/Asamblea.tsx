@@ -43,7 +43,7 @@ function Related({ obs, match, max = 3 }: { obs: Observation[]; match: RegExp; m
           <Link className={link} to={`/observaciones?period=${o.period_id}`}>
             {o.titulo}
           </Link>{" "}
-          <span className="text-gray-500">({o.estado})</span>
+          {o.estado !== "abierta" && <span className="text-gray-500">({o.estado})</span>}
         </span>
       ))}
       {more > 0 && (

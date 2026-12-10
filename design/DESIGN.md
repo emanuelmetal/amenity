@@ -92,8 +92,6 @@ The look is modelled on the public demo of the **Eyris** React admin template (t
 
 | Status | Dot colour |
 |---|---|
-| Verificado | success |
-| Sin verificar | warning |
 | Sin comprobante | error |
 | Vinculado automáticamente | info |
 
