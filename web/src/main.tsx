@@ -18,6 +18,7 @@ import Pagina from "./pages/Pagina";
 import Preguntar from "./pages/Preguntar";
 import Preguntas from "./pages/Preguntas";
 import Reglamento from "./pages/Reglamento";
+import Salones from "./pages/Salones";
 import "./styles.css";
 
 const queryClient = new QueryClient({
@@ -43,6 +44,7 @@ const router = createBrowserRouter([
       { path: "/asamblea", element: <Asamblea /> },
       { path: "/balance", element: <Balance /> },
       { path: "/balance/:id", element: <Balance /> },
+      { path: "/salones", element: <Salones /> },
       { path: "/reglamento", element: <Reglamento /> },
       { path: "/reglamento/:id", element: <Reglamento /> },
       { path: "/actas", element: <Actas /> },

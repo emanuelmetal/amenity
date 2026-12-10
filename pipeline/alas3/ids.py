@@ -93,3 +93,8 @@ def acta_item_ids(acta) -> list[int]:
 def obra_id(obra) -> int:
     """By name: renaming an obra changes its id (nothing references it but the page)."""
     return stable_id("obra", obra.nombre)
+
+
+def salon_asiento_id(salon: str, folio: int, pos: int) -> int:
+    """A line of a salon's cash book: book + page + position (amounts may be re-read)."""
+    return stable_id("salon", salon, folio, pos)

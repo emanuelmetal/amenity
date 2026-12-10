@@ -170,6 +170,63 @@ export function IncomeVsSpendChart({ data }: { data: MonthlyStat[] }) {
   );
 }
 
+// ---- Saldo mes a mes (one series, Salones) ----------------------------------------------------
+
+/** Balance at the end of each month. A null balance (missing pages) breaks the line. */
+export function SaldoChart({ data, label }: { data: { period: string; saldo: number | null }[]; label: string }) {
+  return (
+    <div>
+      <div className="h-56" role="img" aria-label={label}>
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
+            <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="4 4" />
+            <XAxis dataKey="period" tickFormatter={formatPeriodShort} {...axisProps} />
+            <YAxis tickFormatter={formatMoneyShort} width={72} {...axisProps} />
+            <Tooltip
+              cursor={{ stroke: AXIS, strokeDasharray: "3 3" }}
+              content={(p: TooltipContentProps<ValueType, NameType>) =>
+                p.active && p.payload?.length ? (
+                  <TooltipBox
+                    title={formatPeriod(String(p.label))}
+                    rows={[{ label: "Saldo al cierre del mes", value: Number(p.payload[0].value), color: SERIES[0] }]}
+                  />
+                ) : null
+              }
+            />
+            <Line
+              type="linear"
+              dataKey="saldo"
+              stroke={SERIES[0]}
+              strokeWidth={2}
+              dot={{ r: 3, fill: SERIES[0], strokeWidth: 0 }}
+              activeDot={{ r: 5, strokeWidth: 2, stroke: "#fff" }}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <TableView>
+        <table className="w-full text-sm">
+          <thead>
+            <tr>
+              <th className={th}>Mes</th>
+              <th className={`${th} text-right`}>Saldo al cierre</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-200">
+            {data.map((d) => (
+              <tr key={d.period}>
+                <td className="px-3 py-1.5">{formatPeriod(d.period)}</td>
+                <td className={td}>{d.saldo == null ? "—" : formatMoney(d.saldo)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableView>
+    </div>
+  );
+}
+
 // ---- Gastos liquidados vs comprobantes entregados (grouped + stacked bars) -------------------
 
 /**
