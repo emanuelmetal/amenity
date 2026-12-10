@@ -231,6 +231,11 @@ def cmd_link(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_qr(args: argparse.Namespace) -> int:
+    print(links.qr(args.url))
+    return 0
+
+
 def cmd_ipc(args: argparse.Namespace) -> int:
     from . import ipc
 
@@ -299,6 +304,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--days", type=int)
     s.add_argument("--local", action="store_true")
     s.set_defaults(fn=cmd_link)
+
+    s = sub.add_parser("qr", help="QR image of an access link (data/out/qr.png), made on this computer")
+    s.add_argument("url")
+    s.set_defaults(fn=cmd_qr)
 
     args = p.parse_args(argv)
     return args.fn(args)

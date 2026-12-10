@@ -127,6 +127,7 @@ data/          git-ignored: inbox/ (admin PDFs; kind subfolders or classified by
 - `make ingresos [DESDE=2025-09]` — declared income vs the bank and what was billed, per month (no names, totals only)
 - `make dev` — build SPA and run `wrangler dev` on :8788 with local D1/R2
 - `make new-link [LOCAL=1] [UNIT=UF12]`, `make rotate-link`, `make admin-link`
+- `make qr LINK="https://…"` — QR image of an access link (`data/out/qr.png`), made locally, never with an online generator
 - `make test` — pytest + ruff + vitest + tsc
 - `make backup` — D1 export of base tables (FTS excluded; restore = migrations + dump + db/rebuild_fts.sql)
 

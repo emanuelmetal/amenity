@@ -15,8 +15,10 @@ import json
 import os
 import re
 import secrets
+from pathlib import Path
 
 from . import wrangler
+from .config import OUT
 
 LOCAL_URL = "http://localhost:8788"
 
@@ -88,3 +90,21 @@ def list_codes(local: bool) -> None:
             f"#{r['id']:<4} {r['kind']:<7} {r['unit_label'] or '':<8} {'activo' if r['active'] else 'inactivo':<9}"
             f" usos={r['uses']:<4} último={r['last_used_at'] or '—'} vence={r['expires_at'] or '—'}"
         )
+
+
+def qr(url: str, dest: Path | None = None) -> Path:
+    """QR image of an access link, to print or share. Made locally: the link is a key to the site,
+    so it must never go to an online generator. Read back before returning."""
+    import cv2
+
+    if not re.match(r"https?://\S+$", url):
+        raise SystemExit('usage: make qr LINK="https://.../acceso?k=..."')
+    dest = dest or OUT / "qr.png"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    img = cv2.QRCodeEncoder.create().encode(url)
+    img = cv2.copyMakeBorder(img, 4, 4, 4, 4, cv2.BORDER_CONSTANT, value=255)  # quiet zone
+    img = cv2.resize(img, None, fx=16, fy=16, interpolation=cv2.INTER_NEAREST)
+    if cv2.QRCodeDetector().detectAndDecode(img)[0] != url:
+        raise SystemExit("the QR could not be read back: nothing written")
+    cv2.imwrite(str(dest), img)
+    return dest

@@ -1,6 +1,6 @@
 # Torre 3 portal. See CLAUDE.md. LOCAL=1 targets local wrangler state.
 .PHONY: setup migrate migrate-local seed-local ingest validate review match observations ejercicio ingresos salones preguntas balance-pdf publish publish-local build dev deploy \
-        new-link rotate-link admin-link unit-link revoke-link list-links backup review-notes test test-py test-web monthly ipc
+        new-link rotate-link admin-link unit-link revoke-link list-links qr backup review-notes test test-py test-web monthly ipc
 
 PY := cd pipeline && uv run alas3
 LOCALFLAG := $(if $(LOCAL),--local,)
@@ -84,6 +84,10 @@ revoke-link:
 	$(PY) link revoke $(if $(ID),--id $(ID),--unit "$(UNIT)") $(LOCALFLAG)
 list-links:
 	$(PY) link list $(LOCALFLAG)
+# make qr LINK="https://.../acceso?k=..." (not echoed: the link is a key)
+qr:
+	@$(PY) qr "$(LINK)"
+	@open data/out/qr.png
 
 ipc:
 	$(PY) ipc
