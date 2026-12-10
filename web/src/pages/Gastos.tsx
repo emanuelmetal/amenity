@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Comments } from "../components/Comments";
 import { PageViewer } from "../components/PageViewer";
-import { kindLabel, linkStatus } from "../components/ReceiptDetail";
+import { kindLabel, LinkTag } from "../components/ReceiptDetail";
 import { Button, Card, Empty, ErrorBox, Input, Loading, MultiSelect, PageHeader, SidePanel, StatusTag } from "../components/ui";
 import { api, type ExpenseDetail, type ExpensePage, type ExpenseRow, type Period, type Rubro } from "../lib/api";
 import { formatDate, formatMoney, formatPeriod } from "../lib/format";
@@ -47,8 +47,6 @@ export function ExpensePanel({ id, onClose }: { id: number | null; onClose: () =
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <dt>Proveedor</dt>
             <dd className="text-gray-900">{e.proveedor ?? "—"}</dd>
-            <dt>Estado</dt>
-            <dd><StatusTag status={e.verified ? "verificado" : "sin-verificar"} /></dd>
           </dl>
           <div>
             <h3 className="mb-2 text-sm font-semibold text-gray-900">Comprobantes vinculados</h3>
@@ -63,7 +61,7 @@ export function ExpensePanel({ id, onClose }: { id: number | null; onClose: () =
                       <span className="block text-xs">
                         {kindLabel(t.kind, t.letra)}{t.fecha ? ` · ${formatDate(t.fecha)}` : ""}{t.descripcion ? ` · ${t.descripcion}` : ""}
                       </span>
-                      <span className="mt-1 block"><StatusTag status={linkStatus(t.status, t.score)} /></span>
+                      <span className="mt-1 block"><LinkTag status={t.status} score={t.score} /></span>
                     </span>
                     <span className="tabular whitespace-nowrap font-semibold text-gray-900">{formatMoney(t.total)}</span>
                   </li>
@@ -101,7 +99,7 @@ export function ExpensePanel({ id, onClose }: { id: number | null; onClose: () =
                           </span>
                         )}
                         <span className="mt-1 flex flex-wrap items-center gap-2">
-                          <StatusTag status={linkStatus(p.status, p.score)} />
+                          <LinkTag status={p.status} score={p.score} />
                           {p.pages.map((pg, i) => (
                             <Link key={pg.id} className="text-xs text-primary hover:underline" to={`/paginas/${pg.id}`}>
                               {/* A cleared cheque: the statement page, then the cheque's photo. */}
@@ -261,7 +259,6 @@ export default function Gastos() {
                       <span>{formatPeriod(r.period_id)} · {r.rubro}{r.tickets ? ` · ${r.tickets} compr.` : ""}{r.pagos ? " · pago bancario" : ""}</span>
                       <span className="flex flex-wrap justify-end gap-1">
                         <Missing row={r} />
-                        <StatusTag status={r.verified ? "verificado" : "sin-verificar"} />
                       </span>
                     </div>
                   </button>
@@ -296,7 +293,6 @@ export default function Gastos() {
                       <td className="tabular whitespace-nowrap px-6 py-4 text-right text-gray-900">{formatMoney(r.importe)}</td>
                       <td className="px-6 py-4">
                         <div className="flex flex-col items-start gap-1">
-                          <StatusTag status={r.verified ? "verificado" : "sin-verificar"} />
                           {r.tickets ? (
                             <span className="inline-flex items-center gap-1 text-xs"><Paperclip size={12} aria-hidden />{r.tickets} {r.tickets === 1 ? "comprobante" : "comprobantes"}</span>
                           ) : null}

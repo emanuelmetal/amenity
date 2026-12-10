@@ -15,8 +15,8 @@ export default function ComoFunciona() {
         <Card title="¿De dónde salen los datos?">
           <p>
             De los PDF y escaneos que envía la administración. Un proceso automático lee cada página y separa las líneas de gasto y los
-            artículos. Como la lectura automática puede equivocarse, cada dato tiene un estado: <strong>Verificado</strong> si lo revisó una
-            persona de la comisión, o <strong>Sin verificar</strong> si todavía no. Ante cualquier duda, siempre podés abrir la página original.
+            artículos. La lectura automática puede equivocarse, y no todos los datos fueron revisados por una persona. Ante cualquier duda,
+            siempre podés abrir la página original.
           </p>
         </Card>
         <Card title="¿Cómo se entra?">
@@ -38,8 +38,8 @@ export default function ComoFunciona() {
             <li>Todos los comentarios se muestran como “Vecino/a anónimo/a”. El sitio no muestra a nadie quién escribió qué.</li>
             <li>
               Cada navegador recibe al entrar un identificador al azar, guardado en su sesión. El sitio guarda una huella cifrada de ese
-              identificador (no el identificador en sí) para poder limitar a 10 comentarios por día, dejarte borrar los tuyos y contar una
-              sola denuncia por dispositivo. Si entrás de nuevo con el enlace o desde otro navegador, sos otro dispositivo.
+              identificador (no el identificador en sí) para poder limitar a 10 comentarios y preguntas por día, dejarte borrar los tuyos y contar una
+              sola denuncia por dispositivo. Si entrás desde otro navegador, o borrás las cookies, sos otro dispositivo.
             </li>
             <li>
               El sitio también guarda con qué enlace de acceso se escribió cada comentario. Con el enlace compartido de toda la torre eso
@@ -53,18 +53,15 @@ export default function ComoFunciona() {
             <li>Ser anónimo en el sitio no quita la responsabilidad legal de cada persona por lo que escribe.</li>
           </ul>
         </Card>
-        <Card title="Preguntale al portal">
+        <Card title="Preguntas y votos">
           <ul className="list-disc space-y-1 pl-5">
+            <li>En Preguntas de los vecinos podés dejar tu pregunta. Se publica al instante, anónima y con las mismas reglas que un comentario.</li>
             <li>
-              Tu pregunta se envía a un modelo de inteligencia artificial de Cloudflare (Workers AI), que la traduce a una consulta sobre
-              los datos que ya se ven en el portal. El modelo no ve los datos: solo la pregunta y la lista de columnas disponibles.
+              Con “Me interesa” votás las preguntas que más te importan. Las más votadas sin responder aparecen primero. Cada dispositivo
+              tiene un solo voto por pregunta y lo puede sacar. Con un enlace por departamento, el voto es uno por departamento.
             </li>
-            <li>
-              La consulta solo puede leer gastos, comprobantes, pagos, observaciones, actas y reglamento; nunca comentarios ni datos de
-              acceso. Siempre se muestra la consulta usada, para que puedas revisarla.
-            </li>
-            <li>El portal no guarda tus preguntas; solo cuenta cuántas se hicieron en el día: hasta 20 por dispositivo con el enlace compartido, o por enlace si es un enlace por departamento.</li>
-            <li>No escribas datos personales en la pregunta. La respuesta puede tener errores: confirmá los números en Gastos o en Preguntas de los vecinos.</li>
+            <li>El sitio guarda una huella cifrada de tu dispositivo con cada voto, distinta de la de los comentarios. No muestra quién votó.</li>
+            <li>Como no hay usuarios, alguien podría votar desde dos dispositivos. Los votos sirven de guía: no son una votación formal.</li>
           </ul>
         </Card>
         <Card title="Privacidad">

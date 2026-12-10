@@ -121,6 +121,24 @@ async function findActiveCode(env: Env, where: "hash" | "id", value: string | nu
     .first<CodeRow>();
 }
 
+/**
+ * The device id of the cookie this browser already has, so opening the link again is not a new
+ * device (one vote per device, votes.ts). Only for the same access code, or from one shared link to
+ * the next (rotation): carried to a unit link, it would tie what the device posted anonymously
+ * with the shared link to an apartment.
+ */
+async function knownDevice(request: Request, env: Env, code: CodeRow): Promise<string | null> {
+  const token = readCookie(request, COOKIE_NAME);
+  if (!token) return null;
+  try {
+    const { cid, kind, did } = (await verify(token, env.SESSION_SECRET, "HS256")) as Record<string, unknown>;
+    const same = cid === code.id || (kind === "shared" && code.kind === "shared");
+    return same && typeof did === "string" ? did : null;
+  } catch {
+    return null;
+  }
+}
+
 async function handleAccessLink(request: Request, env: Env, now: number): Promise<Response> {
   const bucket = await attemptBucket(env, request, now);
   const token = new URL(request.url).searchParams.get("k") ?? "";
@@ -146,7 +164,8 @@ async function handleAccessLink(request: Request, env: Env, now: number): Promis
     .run();
 
   const exp = now + SESSION_DAYS * 86400;
-  const jwt = await sign({ cid: code.id, kind: code.kind, did: randomId(), iat: now, exp }, env.SESSION_SECRET, "HS256");
+  const did = (await knownDevice(request, env, code)) ?? randomId();
+  const jwt = await sign({ cid: code.id, kind: code.kind, did, iat: now, exp }, env.SESSION_SECRET, "HS256");
   const cookie = `${COOKIE_NAME}=${jwt}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
   return new Response(null, {
     status: 302,

@@ -125,7 +125,7 @@ data/       git-ignored: inbox/, work/, out/
 
 ## Roadmap
 
-Phases 1 and 2 are done: reglamento, liquidaciones, receipts matched to expense lines, and the dashboard. Next: asamblea minutes and comments (phase 3), then questions in plain Spanish (phase 4).
+Phases 1 and 2 are done: reglamento, liquidaciones, receipts matched to expense lines, and the dashboard. Next: asamblea minutes and comments (phase 3), then the monthly routine and backups (phase 4).
 
 ## License
 

@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, ThumbsUp } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Button, Empty, ErrorBox, Loading, PageHeader, StatusTag } from "../components/ui";
-import { api } from "../lib/api";
+import { CommentForm, CommentItem, useMe } from "../components/Comments";
+import { Button, Card, Empty, ErrorBox, Loading, PageHeader, StatusTag, useScrollToHash } from "../components/ui";
+import { api, send, type Comment } from "../lib/api";
 import { formatDate, formatMoney, formatPeriod } from "../lib/format";
 
 
@@ -18,26 +19,94 @@ interface Pregunta {
   /** A live table shown under the answer (VISTAS). */
   vista: Vista | null;
   verified: number;
+  votos: number;
+  mi_voto: boolean;
+}
+
+/** "Me interesa": the viewer's only vote on a question, which they can take back. */
+function Voto({ tipo, id, votos, mio }: { tipo: "pregunta" | "recibida"; id: string | number; votos: number; mio: boolean }) {
+  const qc = useQueryClient();
+  const vote = useMutation({
+    mutationFn: () => send("POST", "/preguntas/voto", { tipo, id, voto: !mio }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["preguntas"] }),
+  });
+  return (
+    <Button
+      type="button"
+      aria-pressed={mio}
+      aria-label={`Me interesa esta pregunta (${votos} ${votos === 1 ? "voto" : "votos"})`}
+      title={vote.error ? "No se pudo votar. Probá de nuevo." : mio ? "Sacar mi voto" : "Me interesa"}
+      disabled={vote.isPending}
+      onClick={() => vote.mutate()}
+      className={`shrink-0 text-xs ${vote.error ? "border-error" : mio ? "border-primary text-primary" : ""}`}
+    >
+      <ThumbsUp size={14} aria-hidden className={mio ? "fill-current" : ""} />
+      <span className="hidden sm:inline">Me interesa</span>
+      <span className="tabular">{votos}</span>
+    </Button>
+  );
+}
+
+/** Questions the neighbours left, most voted first, and the form to add one. */
+function Recibidas() {
+  const qc = useQueryClient();
+  const me = useMe();
+  const q = useQuery({ queryKey: ["preguntas", "recibidas"], queryFn: () => api<Comment[]>("/preguntas/recibidas") });
+  useScrollToHash(!!q.data);
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["preguntas", "recibidas"] });
+    qc.invalidateQueries({ queryKey: ["comments", "recent"] });
+    qc.invalidateQueries({ queryKey: ["moderation"] });
+  };
+  return (
+    <section id="recibidas" className="scroll-mt-20">
+      <Card title="Sin responder todavía">
+        <p className="mb-3 text-sm text-gray-600">
+          Dejá tu pregunta y votá las que más te interesan. Las más votadas aparecen primero.
+        </p>
+        <CommentForm entityType="question" entityId={null} onPosted={refresh} />
+        {q.isLoading ? (
+          <Loading />
+        ) : q.error ? (
+          <ErrorBox error={q.error} />
+        ) : q.data?.length ? (
+          <ul className="mt-3 divide-y divide-gray-100 border-t border-gray-200">
+            {q.data.map((c) => (
+              <CommentItem key={c.id} c={c} admin={me.data?.kind === "admin"} onChanged={refresh}>
+                {c.status === "visible" && <Voto tipo="recibida" id={c.id} votos={c.votos ?? 0} mio={!!c.mi_voto} />}
+              </CommentItem>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm text-gray-400">No hay preguntas sin responder.</p>
+        )}
+      </Card>
+    </section>
+  );
 }
 
 /** One question of the accordion: a native <details> (findable with Ctrl+F while closed,
  *  keyboard and screen-reader ready). The chevron sits right before the label. */
-function Item({ id, open, onToggle, title, children }: {
-  id: string; open: boolean; onToggle: (open: boolean) => void; title: string; children: ReactNode;
+function Item({ id, open, onToggle, title, vote, children }: {
+  id: string; open: boolean; onToggle: (open: boolean) => void; title: string; vote: ReactNode; children: ReactNode;
 }) {
   return (
-    <details
-      id={id}
-      open={open}
-      onToggle={(e) => onToggle(e.currentTarget.open)}
-      className="pregunta group scroll-mt-4 border-b border-gray-200 last:border-b-0"
-    >
-      <summary className="flex cursor-pointer list-none items-start gap-2 px-4 py-3 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
-        <ChevronRight size={18} aria-hidden className="mt-0.5 shrink-0 text-gray-400 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-        <span className="min-w-0 flex-1 font-medium text-gray-900">{title}</span>
-      </summary>
-      <div className="pb-5">{children}</div>
-    </details>
+    <div className="relative border-b border-gray-200 last:border-b-0">
+      <details
+        id={id}
+        open={open}
+        onToggle={(e) => onToggle(e.currentTarget.open)}
+        className="pregunta group scroll-mt-4"
+      >
+        <summary className="flex cursor-pointer list-none items-start gap-2 py-3 pl-4 pr-20 hover:bg-gray-50 sm:pr-40 [&::-webkit-details-marker]:hidden">
+          <ChevronRight size={18} aria-hidden className="mt-0.5 shrink-0 text-gray-400 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+          <span className="min-w-0 flex-1 font-medium text-gray-900">{title}</span>
+        </summary>
+        <div className="pb-5">{children}</div>
+      </details>
+      {/* Beside the summary, not inside it: voting must not open the answer. */}
+      <div className="absolute right-3 top-[5px]">{vote}</div>
+    </div>
   );
 }
 
@@ -112,7 +181,7 @@ function Taxis() {
         </tbody>
       </table>
       <table className="w-full text-sm">
-        <thead className="bg-gray-50"><tr><th className={th}>Fecha</th><th className={th}>Hora</th><th className={th}>Motivo</th><th className={th}>Estado</th><th className={thR}>Importe</th></tr></thead>
+        <thead className="bg-gray-50"><tr><th className={th}>Fecha</th><th className={th}>Hora</th><th className={th}>Motivo</th><th className={thR}>Importe</th></tr></thead>
         <tbody className="divide-y divide-gray-200">
           {items.map((t) => (
             <tr key={t.id}>
@@ -120,7 +189,6 @@ function Taxis() {
               {/* "16:09-16:16": the taxímetro's start and end of the trip. */}
               <td className={`${td} tabular whitespace-nowrap`}>{t.hora ? t.hora.replace("-", " a ") : "—"}</td>
               <td className={td}><Link className="text-gray-900 hover:text-primary" to={`/comprobantes?id=${t.id}`}>{t.descripcion ?? t.proveedor ?? "Taxi"}</Link></td>
-              <td className={td}><StatusTag status={t.verified ? "verificado" : "sin-verificar"} /></td>
               <td className={tdR}>{formatMoney(t.total)}</td>
             </tr>
           ))}
@@ -316,9 +384,9 @@ export default function Preguntas() {
     <>
       <PageHeader
         title="Preguntas de los vecinos"
-        subtitle="Preguntas sobre los gastos, respondidas con los datos publicados. Tocá una pregunta para ver la respuesta y los documentos que la respaldan."
+        subtitle="Preguntas sobre los gastos, respondidas con los datos publicados. Tocá una pregunta para ver la respuesta y los documentos que la respaldan. Más abajo podés dejar la tuya."
         actions={
-          <Button type="button" aria-expanded={allOpen} onClick={() => setOpen(allOpen ? new Set() : new Set(preguntas.map((p) => p.id)))}>
+          <Button type="button" className="shrink-0 whitespace-nowrap" aria-expanded={allOpen} onClick={() => setOpen(allOpen ? new Set() : new Set(preguntas.map((p) => p.id)))}>
             {allOpen ? "Cerrar todas" : "Abrir todas"}
           </Button>
         }
@@ -330,7 +398,8 @@ export default function Preguntas() {
         {preguntas.map((p) => {
           const Tabla = p.vista ? VISTAS[p.vista] : null;
           return (
-            <Item key={p.id} id={`p-${p.id}`} open={open.has(p.id)} onToggle={(o) => setItem(p.id, o)} title={p.pregunta}>
+            <Item key={p.id} id={`p-${p.id}`} open={open.has(p.id)} onToggle={(o) => setItem(p.id, o)} title={p.pregunta}
+                  vote={<Voto tipo="pregunta" id={p.id} votos={p.votos} mio={p.mi_voto} />}>
               <Respuesta p={p} />
               {/* Loaded only when opened: each table runs its own query. */}
               {Tabla && open.has(p.id) && <div className="mt-4"><Tabla /></div>}
@@ -338,6 +407,7 @@ export default function Preguntas() {
           );
         })}
       </section>
+      <Recibidas />
     </>
   );
 }

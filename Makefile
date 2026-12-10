@@ -1,5 +1,5 @@
 # Torre 3 portal. See CLAUDE.md. LOCAL=1 targets local wrangler state.
-.PHONY: setup migrate migrate-local seed-local ingest validate review match observations ejercicio salones balance-pdf publish publish-local build dev deploy \
+.PHONY: setup migrate migrate-local seed-local ingest validate review match observations ejercicio salones preguntas balance-pdf publish publish-local build dev deploy \
         new-link rotate-link admin-link unit-link revoke-link list-links backup review-notes test test-py test-web monthly ipc
 
 PY := cd pipeline && uv run alas3
@@ -13,10 +13,8 @@ setup:
 
 migrate:
 	$(WR) d1 migrations apply torre3 --remote
-	$(WR) d1 migrations apply torre3_ask --remote
 migrate-local:
 	$(WR) d1 migrations apply torre3 --local
-	$(WR) d1 migrations apply torre3_ask --local
 seed-local: migrate-local
 	$(WR) d1 execute torre3 --local --yes --file ../db/seed.dev.sql
 	$(WR) d1 execute torre3 --local --yes --file ../db/rebuild_fts.sql
@@ -35,6 +33,8 @@ observations:
 	$(PY) observations $(ARGS)
 salones:
 	$(PY) salones
+preguntas:
+	$(PY) preguntas $(LOCALFLAG)
 balance-pdf:
 	$(PY) balance-pdf $(if $(DESDE),--desde $(DESDE),)
 ejercicio:
@@ -93,7 +93,7 @@ backup:
 # d1 export refuses databases with virtual tables unless they are left out; search_fts is rebuilt from these.
 BACKUP_TABLES := documents pages periods expense_lines tickets ticket_items expense_ticket_links tags \
                  entity_tags reglamento_articles actas acta_items acta_expense_links access_codes comments \
-                 comment_reports comment_moderation observations obras obra_expense_links
+                 comment_reports comment_moderation pregunta_votes observations obras obra_expense_links
 
 test: test-py test-web
 test-py:

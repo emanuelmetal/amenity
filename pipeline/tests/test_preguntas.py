@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from alas3.preguntas import check, sentences, ste_report, words
@@ -68,3 +70,30 @@ def test_vista_is_one_of_the_live_tables():
     assert _p(vista="taxis-encargado").vista == "taxis-encargado"
     with pytest.raises(ValueError):
         _p(vista="otra-cosa")
+
+
+def test_recibidas_are_published_and_votes_never_touched():
+    sql = "\n".join(_preguntas_sql(Preguntas(preguntas=[_p(recibidas=["12@20261210140312"])]), set()))
+    assert '["12@20261210140312"]' in sql and "pregunta_votes" not in sql
+    for bad in ("12", "12@2026-12-10", "x@20261210140312"):
+        with pytest.raises(ValueError):
+            _p(recibidas=[bad])
+
+
+def test_recibidas_report_lists_only_unanswered_questions_and_no_keys(monkeypatch):
+    from alas3 import preguntas
+
+    rows = [
+        {"ref": "1@20261210140312", "created_at": "2026-12-10 14:03:12", "body": "¿Ya\nrespondida?", "votos": 9},
+        {"ref": "2@20261210150000", "created_at": "2026-12-10 15:00:00", "body": "¿Y la\n\x9bbomba?", "votos": 3},
+    ]
+    asked = []
+    monkeypatch.setattr(
+        preguntas.wrangler,
+        "d1_command",
+        lambda sql, local: asked.append((sql, local)) or json.dumps([{"results": rows}]),
+    )
+    out = preguntas.recibidas_report(Preguntas(preguntas=[_p(recibidas=["1@20261210140312"])]), True)
+    assert "2@20261210150000  2026-12-10  3 votes  ¿Y la bomba?" in out and "respondida" not in out
+    [(sql, local)] = asked
+    assert local and not any(k in sql for k in ("author_key", "voter_key", "access_code_id"))

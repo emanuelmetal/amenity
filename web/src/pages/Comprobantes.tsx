@@ -101,7 +101,7 @@ export default function Comprobantes() {
                       <span className="block text-xs">{kindLabel(t.kind, t.letra)} · {t.fecha ? formatDate(t.fecha) : formatPeriod(t.period_id)}</span>
                       <span className="flex flex-wrap items-center justify-between gap-2">
                         <span className="tabular font-semibold text-gray-900">{formatMoney(t.total)}</span>
-                        {t.linked ? <StatusTag status={t.verified ? "verificado" : "sin-verificar"} /> : <StatusTag status="sin-comprobante" label="Sin gasto vinculado" />}
+                        {!t.linked && <StatusTag status="sin-comprobante" label="Sin gasto vinculado" />}
                       </span>
                     </span>
                   </button>

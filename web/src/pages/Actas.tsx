@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { Comments } from "../components/Comments";
 import { PageViewer } from "../components/PageViewer";
-import { Card, Empty, ErrorBox, Loading, PageHeader, StatusTag } from "../components/ui";
+import { Card, Empty, ErrorBox, Loading, PageHeader } from "../components/ui";
 import { api, type ActaDetail, type ActaItemKind, type ActaSummary } from "../lib/api";
 import { formatDate, formatMoney, formatPeriod } from "../lib/format";
 import { ExpensePanel } from "./Gastos";
@@ -52,7 +52,6 @@ function ActaList() {
                       <Link to={`/actas/${a.id}`} className="block rounded-lg border border-gray-200 bg-white p-4 hover:border-gray-300 hover:bg-gray-50">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
                           <span>{ACTA_TIPO[a.tipo]}</span>
-                          <StatusTag status={a.verified ? "verificado" : "sin-verificar"} />
                         </div>
                         <div className="mt-1 font-semibold text-gray-900">{actaTitle(a)}</div>
                         <p className="mt-1 line-clamp-2 text-sm text-gray-700">{a.resumen}</p>
@@ -88,7 +87,7 @@ function ActaView({ id }: { id: string }) {
       <Link to="/actas" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
         <ArrowLeft size={16} /> Todas las actas
       </Link>
-      <PageHeader title={actaTitle(a)} subtitle={ACTA_TIPO[a.tipo]} actions={<StatusTag status={a.verified ? "verificado" : "sin-verificar"} />} />
+      <PageHeader title={actaTitle(a)} subtitle={ACTA_TIPO[a.tipo]} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_minmax(0,460px)]">
         <div className="space-y-4">
           <Card title="Resumen">

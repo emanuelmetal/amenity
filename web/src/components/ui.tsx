@@ -44,10 +44,9 @@ export function KpiTile({ icon, label, value, footer }: { icon: ReactNode; label
   );
 }
 
-type Status = "verificado" | "sin-verificar" | "sin-comprobante" | "auto" | "posible";
+// No tag for verified / not verified data (owner decision 2026-12-10).
+type Status = "sin-comprobante" | "auto" | "posible";
 const STATUS: Record<Status, { label: string; dot: string }> = {
-  verificado: { label: "Verificado", dot: "bg-success" },
-  "sin-verificar": { label: "Sin verificar", dot: "bg-warning" },
   "sin-comprobante": { label: "Sin comprobante", dot: "bg-error" },
   auto: { label: "Vinculado automáticamente", dot: "bg-info" },
   posible: { label: "Posible coincidencia", dot: "bg-warning" },

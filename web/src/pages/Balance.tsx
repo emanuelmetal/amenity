@@ -211,7 +211,7 @@ export default function Balance() {
           ) : undefined
         }
       />
-      <Card title="Qué dice el balance" actions={b.verified ? undefined : <StatusTag status="sin-verificar" label="Notas sin verificar" />}>
+      <Card title="Qué dice el balance">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
             {b.resumen && <p className="whitespace-pre-line text-sm text-gray-800">{b.resumen}</p>}

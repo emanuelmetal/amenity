@@ -127,7 +127,7 @@ export default function Inicio() {
         </Card>
       )}
       <p className="text-xs text-gray-400">
-        Los datos marcados como “Sin verificar” fueron extraídos automáticamente y todavía no los revisó la comisión.
+        Parte de los datos se extrajo automáticamente y puede tener errores. Ante cualquier duda, abrí la página original.
       </p>
     </>
   );

@@ -8,6 +8,8 @@ import { formatTimestamp } from "../lib/format";
 /** Where a comment lives on the site. */
 function itemLink(c: Comment): string | null {
   switch (c.entity_type) {
+    case "question":
+      return "/preguntas#recibidas";
     case "expense":
       return `/gastos?q=${encodeURIComponent((c.label ?? "").split(" · ")[0])}`;
     case "ticket":
@@ -25,6 +27,7 @@ function itemLink(c: Comment): string | null {
 
 const ENTITY: Record<Comment["entity_type"], string> = {
   general: "Cartelera",
+  question: "Pregunta",
   expense: "Gasto",
   ticket: "Comprobante",
   article: "Reglamento",
@@ -51,6 +54,7 @@ function Recent() {
               <li key={c.id} className="space-y-1 py-3 first:pt-0">
                 <div className="text-xs text-gray-500">
                   {ENTITY[c.entity_type]}
+                  {!c.label && to && <> · <Link className="text-primary hover:underline" to={to}>ver las preguntas sin responder</Link></>}
                   {c.label ? <>: {to ? <Link className="text-primary hover:underline" to={to}>{c.label}</Link> : c.label}</> : null}
                   {" · "}{formatTimestamp(c.created_at)}
                 </div>
@@ -70,6 +74,7 @@ function Moderation() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["moderation"] });
     qc.invalidateQueries({ queryKey: ["comments"] });
+    qc.invalidateQueries({ queryKey: ["preguntas"] });
   };
   return (
     <Card title="Moderación">
@@ -127,7 +132,7 @@ export default function Comentarios() {
               <li>Sin insultos ni agresiones.</li>
               <li>No acuses a vecinos con nombre, piso o departamento.</li>
               <li>No publiques datos personales (DNI, CUIL, teléfonos, cuentas bancarias).</li>
-              <li>Hasta 10 comentarios por día desde cada dispositivo.</li>
+              <li>Hasta 10 comentarios y preguntas por día desde cada dispositivo.</li>
               <li>Cualquiera puede denunciar un comentario; con 3 denuncias se oculta hasta que lo revise un moderador de la comisión.</li>
               <li>Ser anónimo en el sitio no quita la responsabilidad legal de cada persona por lo que escribe.</li>
             </ul>

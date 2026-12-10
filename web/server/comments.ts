@@ -14,19 +14,21 @@
  *   Every hide/restore is logged in comment_moderation with the moderator's access code.
  */
 import { Hono } from "hono";
-import type { Context } from "hono";
+import type { Context, Next } from "hono";
 import type { Env, SessionData } from "./env";
 
-type Bindings = Env & { session: SessionData };
+export type Bindings = Env & { session: SessionData };
 type C = Context<{ Bindings: Bindings }>;
 
 export const MAX_BODY = 2000;
+export const MAX_QUESTION = 300; // schemas.Pregunta.pregunta
 export const DAILY_LIMIT = 10;
 export const REPORTS_TO_HIDE = 3;
 
 /** entity_type -> how to check that the commented thing is published. */
 const ENTITIES: Record<string, { table: string; numeric: boolean } | null> = {
   general: null,
+  question: null, // left on /preguntas (votes.ts lists them)
   expense: { table: "expense_lines", numeric: true },
   ticket: { table: "tickets", numeric: true },
   article: { table: "reglamento_articles", numeric: true },
@@ -54,14 +56,14 @@ export async function authorKey(secret: string, deviceId: string): Promise<strin
   return keyedHash(secret, "comment-author-v1", deviceId);
 }
 
-/** HMAC(HMAC(secret, label), value) as hex: one derived key per purpose (comments, ask limits). */
+/** HMAC(HMAC(secret, label), value) as hex: one derived key per purpose. */
 export async function keyedHash(secret: string, label: string, value: string): Promise<string> {
   const derived = await hmac(new TextEncoder().encode(secret).buffer as ArrayBuffer, label);
   const mac = await hmac(derived, value);
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const isAdmin = (c: C) => c.env.session.kind === "admin";
+export const isAdmin = (c: C) => c.env.session.kind === "admin";
 
 function noStore(res: Response): Response {
   res.headers.set("Cache-Control", "no-store");
@@ -69,7 +71,7 @@ function noStore(res: Response): Response {
 }
 
 /** CSRF: writes must come from our own pages. */
-comments.use("*", async (c, next) => {
+export async function ownPagesOnly(c: C, next: Next) {
   if (c.req.method !== "GET" && c.req.method !== "HEAD") {
     const origin = c.req.header("Origin");
     if (!origin || origin !== new URL(c.req.url).origin) return c.json({ error: "bad_origin" }, 403);
@@ -79,9 +81,10 @@ comments.use("*", async (c, next) => {
   }
   await next();
   c.res = noStore(c.res);
-});
+}
+comments.use("*", ownPagesOnly);
 
-function parseId(v: string | undefined): number | null {
+export function parseId(v: string | undefined): number | null {
   return v && /^\d{1,16}$/.test(v) ? Number(v) : null;
 }
 
@@ -101,11 +104,11 @@ async function target(
   return row ? { type, id } : { error: "not_found" };
 }
 
-const PUBLIC_COLS = (admin: boolean) =>
+export const publicCols = (admin: boolean) =>
   `c.id, c.entity_type, c.entity_id, c.body, c.created_at, c.status${admin ? ", c.reports, c.moderated" : ""}`;
 
-type Row = Record<string, unknown> & { mine: number };
-const shape = <T extends Row>(rows: T[]) =>
+export type Row = Record<string, unknown> & { mine: number };
+export const shape = <T extends Row>(rows: T[]) =>
   rows.map((r) => ({ ...r, author: "Vecino/a anónimo/a", mine: r.mine === 1 }) as Omit<T, "mine"> & {
     author: string;
     mine: boolean;
@@ -117,7 +120,7 @@ comments.get("/comments", async (c) => {
   const admin = isAdmin(c);
   const me = await authorKey(c.env.SESSION_SECRET, c.env.session.deviceId);
   const { results } = await c.env.DB.prepare(
-    `SELECT ${PUBLIC_COLS(admin)}, (c.author_key = ?1) AS mine
+    `SELECT ${publicCols(admin)}, (c.author_key = ?1) AS mine
      FROM comments c
      WHERE c.entity_type = ?2 AND c.entity_id IS ?3
        AND (c.status = 'visible' OR (?4 = 1 AND c.status = 'hidden'))
@@ -132,7 +135,7 @@ comments.get("/comments", async (c) => {
 comments.get("/comments/recent", async (c) => {
   const me = await authorKey(c.env.SESSION_SECRET, c.env.session.deviceId);
   const { results } = await c.env.DB.prepare(
-    `SELECT ${PUBLIC_COLS(false)}, (c.author_key = ?1) AS mine,
+    `SELECT ${publicCols(false)}, (c.author_key = ?1) AS mine,
             CASE c.entity_type
               WHEN 'expense' THEN (SELECT e.concepto || ' · ' || e.period_id FROM expense_lines e WHERE e.id = c.entity_id)
               WHEN 'ticket' THEN (SELECT COALESCE(t.proveedor, 'Comprobante') FROM tickets t WHERE t.id = c.entity_id)
@@ -141,7 +144,7 @@ comments.get("/comments/recent", async (c) => {
               WHEN 'observation' THEN (SELECT o.titulo FROM observations o WHERE o.id = c.entity_id)
             END AS label
      FROM comments c WHERE c.status = 'visible'
-       AND (c.entity_type = 'general' OR label IS NOT NULL) -- what it is about is still published
+       AND (c.entity_type IN ('general', 'question') OR label IS NOT NULL) -- what it is about is still published
      ORDER BY c.created_at DESC, c.id DESC LIMIT 50`,
   )
     .bind(me)
@@ -161,7 +164,8 @@ comments.post("/comments", async (c) => {
   if ("error" in t) return c.json({ error: t.error }, t.error === "not_found" ? 404 : 400);
   // eslint-disable-next-line no-control-regex
   const body = typeof input.body === "string" ? input.body.replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, "").trim() : "";
-  if (!body || body.length > MAX_BODY) return c.json({ error: "bad_body", max: MAX_BODY }, 400);
+  const max = t.type === "question" ? MAX_QUESTION : MAX_BODY;
+  if (!body || body.length > max) return c.json({ error: "bad_body", max }, 400);
   if (PERSONAL_DATA.some((re) => re.test(body))) return c.json({ error: "personal_data" }, 400);
 
   const key = await authorKey(c.env.SESSION_SECRET, c.env.session.deviceId);
@@ -252,7 +256,7 @@ comments.post("/comments/:id/moderate", async (c) => {
 comments.get("/moderation", async (c) => {
   if (!isAdmin(c)) return c.json({ error: "forbidden" }, 403);
   const { results } = await c.env.DB.prepare(
-    `SELECT ${PUBLIC_COLS(true)}, 0 AS mine,
+    `SELECT ${publicCols(true)}, 0 AS mine,
             (SELECT json_group_array(json_object('action', m.action, 'moderator', m.access_code_id, 'at', m.created_at))
                FROM (SELECT * FROM comment_moderation m WHERE m.comment_id = c.id ORDER BY m.created_at, m.id) m) AS history
      FROM comments c
