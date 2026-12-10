@@ -186,6 +186,14 @@ def cmd_ejercicio(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_salones(args: argparse.Namespace) -> int:
+    """The cash books of the Quincho and the SUM: arithmetic, booking papers, photos to transcribe."""
+    from .salones import load_salones, report
+
+    print(report(load_salones()), end="")
+    return 0
+
+
 def cmd_balance_pdf(args: argparse.Namespace) -> int:
     """The Balance page as a printable report for the owners (data/out/balance-<desde>.pdf)."""
     from .balance_report import write
@@ -224,6 +232,9 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("validate", help="sum checks on extracted liquidaciones")
     s.set_defaults(fn=cmd_validate)
+
+    s = sub.add_parser("salones", help="check the cash books of the Quincho and the SUM")
+    s.set_defaults(fn=cmd_salones)
 
     s = sub.add_parser("review", help="local review page for receipts and links")
     s.add_argument("--port", type=int, default=8790)

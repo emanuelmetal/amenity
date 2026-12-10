@@ -22,7 +22,7 @@ from pathlib import Path
 from . import wrangler
 from .actas import load_book
 from .classify import classify_text
-from .config import OUT, PHASE_KINDS, REPO, WORK
+from .config import OUT, PHASE_KINDS, REPO, WORK, ejercicio
 from .extract import load_extract
 from .ids import acta_id, acta_item_ids, article_ids, expense_line_ids, obra_id, stable_id, ticket_ids
 from .ingest import doc_dir, load_manifests
@@ -162,6 +162,37 @@ def _preguntas_sql(data, obs_ids: set[str]) -> list[str]:
     return stmts
 
 
+def _salones_sql(data, obs_ids: set[str]) -> list[str]:
+    """The "Salones" page (salones.py), replaced in full. The booking papers go out only as counts;
+    paid papers without a line in the book and the photo hashes stay private."""
+    from .salones import check, control, lines, missing_folios
+
+    problems = check(data, obs_ids)
+    if problems:
+        raise SystemExit("salones.json:\n  " + "\n  ".join(problems))
+    stmts = ["DELETE FROM salon_movimientos;", "DELETE FROM salones;"]
+    for orden, (key, s) in enumerate(data.salones.items()):
+        ls = lines(key, s)
+        c = control(key, s)
+        stmts.append(
+            "INSERT INTO salones (id, orden, nombre, resumen, saldo, saldo_fecha, folios_faltantes_json, reservas_con_papel, "
+            "reservas_sin_papel, reservas_no_comparables, observation_ids_json, verified) VALUES "
+            f"({q(key)}, {orden}, {qr(s.nombre)}, {qr(s.resumen)}, {q(ls[-1].saldo)}, "
+            f"{q(max(ln.a.fecha for ln in ls).isoformat())}, {q(json.dumps(missing_folios(s)))}, {c.con_papel}, "
+            f"{c.sin_papel}, {c.no_comparables}, {q(json.dumps(s.observaciones))}, {q(s.verified)});"
+        )
+        for i, ln in enumerate(ls):
+            a = ln.a
+            stmts.append(
+                "INSERT INTO salon_movimientos (id, salon_id, orden, folio, fecha, ejercicio, tipo, detalle, ingreso, egreso, "
+                "saldo, diferencia, cantidad, nota, dudoso, tras_falta) VALUES "
+                f"({ln.id}, {q(key)}, {i}, {ln.folio}, {q(a.fecha.isoformat())}, {q(ejercicio(a.fecha.isoformat()[:7]))}, "
+                f"{q(a.tipo)}, {qr(a.detalle)}, {q(a.ingreso)}, {q(a.egreso)}, {q(ln.saldo)}, {q(ln.diferencia)}, "
+                f"{a.cantidad}, {qr(a.nota)}, {q(a.dudoso)}, {q(ln.tras_falta)});"
+            )
+    return stmts
+
+
 def build_sql(
     manifests: list[DocumentManifest],
     review: ReviewState | None = None,
@@ -169,6 +200,7 @@ def build_sql(
     book: ActaBook | None = None,
     balance_notes=None,
     preguntas=None,
+    salones=None,
 ) -> str:
     """`review`: human decisions from review.json (verified lines/receipts, link decisions).
     `observations`: the auditor's log; None leaves the published observations as they are.
@@ -278,6 +310,9 @@ def build_sql(
     if preguntas is not None:
         obs_ids = {o.id for o in observations.observations if o.estado != "descartada"} if observations else set()
         stmts += _preguntas_sql(preguntas, obs_ids)
+    if salones is not None:
+        obs_ids = {o.id for o in observations.observations if o.estado != "descartada"} if observations else set()
+        stmts += _salones_sql(salones, obs_ids)
     stmts.append((REPO / "db" / "rebuild_fts.sql").read_text())
     return "\n".join(stmts) + "\n"
 
@@ -538,10 +573,11 @@ def publish(local: bool) -> None:
     from .observations import load_observations
     from .preguntas import load_preguntas
     from .review import sync_cheque_decisions
+    from .salones import load_salones
 
     sql_path.write_text(
         build_sql(manifests, sync_cheque_decisions(collect_movements(manifests)[1]), load_observations(),
-                  balance_notes=load_notes(), preguntas=load_preguntas())  # fmt: skip
+                  balance_notes=load_notes(), preguntas=load_preguntas(), salones=load_salones())  # fmt: skip
     )
     wrangler.d1_file(sql_path, local)
 

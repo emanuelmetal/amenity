@@ -412,7 +412,7 @@ api.get("/observations", async (c) => {
 
 // Question links point inside the site only; anything else is dropped (defense in depth: the
 // pipeline already refuses them).
-const SITE_ROUTE = /^\/(gastos|comprobantes|balance|observaciones|actas|reglamento|paginas\/|asamblea|preguntas|buscar)/;
+const SITE_ROUTE = /^\/(gastos|comprobantes|balance|observaciones|actas|reglamento|paginas\/|asamblea|preguntas|buscar|salones)/;
 
 api.get("/preguntas", async (c) => {
   const [preguntas, obs] = await c.env.DB.batch([
@@ -504,6 +504,35 @@ api.get("/balances/:id", async (c) => {
       };
     }),
   });
+});
+
+// ---- Salones: cash books of the Quincho and the SUM (db/migrations/0015_salones.sql) --------
+
+api.get("/salones", async (c) => {
+  const [salones, movimientos, obs] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `SELECT id, nombre, resumen, saldo, saldo_fecha, folios_faltantes_json, reservas_con_papel, reservas_sin_papel,
+              reservas_no_comparables, verified FROM salones ORDER BY orden`,
+    ),
+    c.env.DB.prepare(
+      `SELECT salon_id, id, folio, fecha, ejercicio, tipo, detalle, ingreso, egreso, saldo, diferencia, cantidad, nota, dudoso, tras_falta
+       FROM salon_movimientos ORDER BY salon_id, orden`,
+    ),
+    c.env.DB.prepare(
+      `SELECT DISTINCT s.id AS salon_id, o.id, o.titulo, o.estado FROM salones s, json_each(s.observation_ids_json) j
+       JOIN observations o ON o.id = j.value ORDER BY o.id`,
+    ),
+  ]);
+  const of = (rows: unknown[], id: unknown) =>
+    (rows as Record<string, unknown>[]).filter((r) => r.salon_id === id).map(({ salon_id: _, ...r }) => r);
+  return c.json(
+    (salones.results as Record<string, unknown>[]).map(({ folios_faltantes_json, ...s }) => ({
+      ...s,
+      folios_faltantes: parse(folios_faltantes_json, []),
+      observaciones: of(obs.results, s.id),
+      movimientos: of(movimientos.results, s.id),
+    })),
+  );
 });
 
 api.get("/reglamento", async (c) => {

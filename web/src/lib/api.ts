@@ -378,3 +378,35 @@ export interface BalanceDetail extends BalanceSummary {
   secciones: Record<string, string>;
   rows: BalanceRow[];
 }
+
+export type SalonTipo = "saldo_inicial" | "reserva" | "limpieza" | "devolucion" | "gasto" | "otro_ingreso";
+export interface SalonMovimiento {
+  id: number;
+  folio: number;
+  fecha: string;
+  ejercicio: string;
+  tipo: SalonTipo;
+  detalle: string | null;
+  ingreso: number;
+  egreso: number;
+  saldo: number;
+  diferencia: number; // written balance - arithmetic
+  cantidad: number;
+  nota: string | null;
+  dudoso: number;
+  tras_falta: number;
+}
+export interface Salon {
+  id: "quincho" | "sum";
+  nombre: string;
+  resumen: string | null;
+  saldo: number;
+  saldo_fecha: string;
+  folios_faltantes: number[];
+  reservas_con_papel: number;
+  reservas_sin_papel: number;
+  reservas_no_comparables: number;
+  verified: number;
+  observaciones: { id: string; titulo: string; estado: ObservationState }[];
+  movimientos: SalonMovimiento[]; // order of the book
+}

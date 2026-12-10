@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
+from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DocKind = Literal["liquidacion", "comprobantes", "reglamento", "acta", "otro"]
 
@@ -602,6 +604,111 @@ class Preguntas(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     preguntas: list[Pregunta] = Field(default_factory=list)
+
+
+SalonTipo = Literal["saldo_inicial", "reserva", "limpieza", "devolucion", "gasto", "otro_ingreso"]
+# A unit ("13C", "6to D", "9° \"B\"") in a text that gets published.
+_UNIT = re.compile(
+    r"\b\d{1,2}\s*(?:°|º|ro|do|to|mo|vo|no)?\s*[-\"“”'´]*\s*[A-Db-d]\b"
+    r"|\b\d{1,2}[°º-]?a\b"  # "13a", but not "del 25 a 05/03"
+    r"|(?i:\b(?:unidad|depto|dpto|departamento|piso|uf)\b\W*\d)"
+)
+
+
+def _no_unit(v: str | None) -> str | None:
+    if v and _UNIT.search(v):
+        raise ValueError(f"names a unit: {v!r} (bookings are anonymous)")
+    return v
+
+
+class SalonAsiento(BaseModel):
+    """One line of a salon's handwritten cash book, as written (never corrected).
+
+    Owner decision 2026-12-09: bookings are anonymous. `detalle` is refused on reserva, limpieza
+    and devolucion, so a name or a unit copied from the book cannot get in."""
+
+    model_config = ConfigDict(extra="forbid")
+    fecha: date
+    tipo: SalonTipo
+    detalle: str | None = Field(default=None, min_length=1, max_length=200)  # gasto / otro_ingreso only
+    ingreso: float = Field(default=0, ge=0)
+    egreso: float = Field(default=0, ge=0)
+    saldo: float | None = None  # the balance column; None = the book leaves it blank
+    cantidad: int = Field(default=1, ge=1)  # bookings in one line ("x2")
+    nota: str | None = Field(default=None, max_length=300)  # published
+    dudoso: bool = False  # hard to read
+
+    _units = field_validator("detalle", "nota")(_no_unit)
+
+    @model_validator(mode="after")
+    def _shape(self) -> SalonAsiento:
+        private = self.tipo in ("reserva", "limpieza", "devolucion")
+        if private and self.detalle:
+            raise ValueError(f"{self.fecha} {self.tipo}: no detalle (bookings are anonymous)")
+        if self.tipo in ("gasto", "otro_ingreso") and not self.detalle:
+            raise ValueError(f"{self.fecha} {self.tipo}: detalle is required")
+        if self.tipo in ("reserva", "otro_ingreso", "saldo_inicial") and self.egreso:
+            raise ValueError(f"{self.fecha} {self.tipo}: has an egreso")
+        if self.tipo in ("limpieza", "devolucion", "gasto") and (self.ingreso or not self.egreso):
+            raise ValueError(f"{self.fecha} {self.tipo}: needs an egreso and no ingreso")
+        return self
+
+
+class SalonFolio(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    folio: int = Field(ge=1)
+    fotos: list[str] = Field(min_length=1)  # sha16 of its photos (private, never published)
+    asientos: list[SalonAsiento] = Field(min_length=1)
+
+
+class SalonReserva(BaseModel):
+    """A booking on paper (a form, or a row of the signed payment lists). PRIVATE: only counts
+    are published. Date and amounts only, never the name, unit, DNI or phone."""
+
+    model_config = ConfigDict(extra="forbid")
+    foto: str = Field(pattern=r"^[0-9a-f]{16}$")
+    origen: Literal["formulario", "planilla"]
+    fecha: date | None = None
+    importe: float | None = None
+    deposito: float | None = None
+    cantidad: int = Field(default=1, ge=1)
+    # Owner rule (2026-12-09): a booking is paid when somebody signed for it, with or without an
+    # amount written. "sin_firma": nobody signed; "anulada": crossed out, "no usó", or a form made
+    # out again for the same booking.
+    estado: Literal["pagada", "sin_firma", "anulada"] = "pagada"
+    # The ledger line it belongs to, "<folio>.<position from 1>", when the dates do not find it;
+    # "ninguno" = checked by hand, the ledger has no line for it.
+    asiento: str | None = Field(default=None, pattern=r"^(\d+\.\d+|ninguno)$")
+
+
+class Salon(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nombre: str = Field(min_length=1, max_length=80)
+    folios: list[SalonFolio] = Field(min_length=1)
+    reservas: list[SalonReserva] = Field(default_factory=list)
+    resumen: str | None = Field(default=None, max_length=600)  # es-AR, published
+    observaciones: list[str] = Field(default_factory=list)  # Observation ids
+    verified: bool = False  # the owner checked it against the book
+
+    _units = field_validator("resumen")(_no_unit)
+
+    @model_validator(mode="after")
+    def _folios(self) -> Salon:
+        nums = [f.folio for f in self.folios]
+        if nums != sorted(set(nums)):
+            raise ValueError(f"{self.nombre}: folios must be unique and in order, got {nums}")
+        for i, f in enumerate(self.folios):
+            for j, a in enumerate(f.asientos):
+                if a.tipo == "saldo_inicial" and (i or j):
+                    raise ValueError(f"{self.nombre} folio {f.folio}: saldo_inicial only on the first line")
+        return self
+
+
+class Salones(BaseModel):
+    """data/work/salones.json (git-ignored): the cash books of the Quincho and the SUM."""
+
+    model_config = ConfigDict(extra="forbid")
+    salones: dict[Literal["quincho", "sum"], Salon] = Field(default_factory=dict)
 
 
 class ObservationLog(BaseModel):

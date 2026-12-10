@@ -1,5 +1,5 @@
 # Torre 3 portal. See CLAUDE.md. LOCAL=1 targets local wrangler state.
-.PHONY: setup migrate migrate-local seed-local ingest validate review match observations ejercicio balance-pdf publish publish-local build dev deploy \
+.PHONY: setup migrate migrate-local seed-local ingest validate review match observations ejercicio salones balance-pdf publish publish-local build dev deploy \
         new-link rotate-link admin-link unit-link revoke-link list-links backup review-notes test test-py test-web monthly ipc
 
 PY := cd pipeline && uv run alas3
@@ -33,6 +33,8 @@ match:
 	$(PY) match
 observations:
 	$(PY) observations $(ARGS)
+salones:
+	$(PY) salones
 balance-pdf:
 	$(PY) balance-pdf $(if $(DESDE),--desde $(DESDE),)
 ejercicio:
@@ -50,6 +52,7 @@ monthly:
 	$(PY) match
 	$(PY) review-notes
 	$(PY) observations
+	$(PY) salones
 	@echo ""
 	@echo "Next (human steps):"
 	@echo "  1. Transcribe the pages 'ingest' listed as 'to transcribe' (Claude Code), then: make ingest"

@@ -76,7 +76,7 @@ describe("access gate", () => {
   it("denies API, files and the SPA without a cookie", async () => {
     for (const p of ["/api/expenses", "/api/files/page/10", "/api/files/doc/1", "/api/tickets", "/api/tickets/100",
                      "/api/stats/monthly", "/api/stats/rubros", "/api/stats/proveedores", "/api/analyses/taxis-encargado", "/api/observations",
-                     "/api/balances", "/api/balances/2025-09"]) {
+                     "/api/balances", "/api/balances/2025-09", "/api/salones"]) {
       const res = await call(p);
       expect(res.status, p).toBe(401);
       expect(await res.text()).not.toContain("IMG10");
@@ -426,6 +426,27 @@ describe("api", () => {
     expect(row.origen).toHaveLength(2);
     expect((await get("/api/balances/2024-09")).status).toBe(404);
     expect((await get("/api/balances/x'or'1")).status).toBe(404);
+  });
+
+  it("shows each salon's cash book in the book's order, anonymous and with the papers only as counts", async () => {
+    raw.exec(`
+      INSERT INTO observations (id, period_id, tipo, titulo, detalle, estado, fecha)
+        VALUES ('2026-09-06', '2026-09', 'otro', 'Cortinas', 'detalle', 'abierta', '2026-11-26');
+      INSERT INTO salones (id, orden, nombre, saldo, saldo_fecha, folios_faltantes_json, reservas_con_papel, observation_ids_json)
+        VALUES ('sum', 1, 'SUM', 33000, '2026-10-02', '[2]', 1, '["2026-09-06","nope"]'), ('quincho', 0, 'Quincho', 0, '2026-10-01', '[]', 0, '[]');
+      INSERT INTO salon_movimientos (id, salon_id, orden, folio, fecha, ejercicio, tipo, detalle, ingreso, egreso, saldo)
+        VALUES (1, 'sum', 1, 1, '2026-10-01', '2026-09', 'limpieza', NULL, 0, 12000, 33000),
+               (2, 'sum', 0, 1, '2026-10-02', '2026-09', 'reserva', NULL, 45000, 0, 45000);
+    `);
+    const [q, s] = (await get("/api/salones")).body;
+    expect([q.id, q.movimientos, s.id]).toEqual(["quincho", [], "sum"]);
+    expect(s.movimientos.map((m: any) => m.id)).toEqual([2, 1]);
+    expect(s).toMatchObject({ folios_faltantes: [2], reservas_con_papel: 1, observaciones: [{ id: "2026-09-06", titulo: "Cortinas", estado: "abierta" }] });
+    expect(Object.keys(s.movimientos[0]).sort()).toEqual(
+      ["cantidad", "detalle", "diferencia", "dudoso", "egreso", "ejercicio", "fecha", "folio", "id", "ingreso", "nota", "saldo", "tipo", "tras_falta"],
+    );
+    expect(() => raw.exec(`INSERT INTO salon_movimientos (id, salon_id, orden, folio, fecha, ejercicio, tipo, detalle, saldo)
+      VALUES (3, 'sum', 2, 1, '2026-10-03', '2026-09', 'reserva', 'Fulana', 0)`)).toThrow(); // bookings stay anonymous
   });
 
   it("filters expenses by exact line ids, ignoring anything that is not a number", async () => {
