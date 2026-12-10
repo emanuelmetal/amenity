@@ -33,6 +33,9 @@ MARKER = "RESUMEN DE CUENTA CORRIENTE"
 CENT = 0.005
 # Concept codes of commissions, VAT and the tax on bank debits: grouped as "gastos bancarios".
 CHARGE_CODES = {"127", "130", "148", "169", "170", "193", "194", "214", "222", "276"}
+# Credits that are the consorcio's own money coming back, not income: a transfer from another
+# account of the same holder (505) and a cancelled plazo fijo (554).
+OWN_CREDIT_CODES = {"505", "554"}
 _CHARGE_TEXT = re.compile(r"^(COM[.\s]|I\.V\.A|IMPUESTO LEY)")
 # Every minus sign variant seen in these PDFs (soft hyphen, hyphen, en dash, minus).
 _MINUS = "\u00ad\u2013\u2212-"  # soft hyphen, en dash, minus sign, hyphen (last: literal in [ ])
@@ -271,6 +274,9 @@ def parse(
         saldo_inicial=saldo_inicial,
         saldo_final=saldo_final,
         creditos=round(sum(r["importe"] for r in raw if r["importe"] > 0), 2),
+        creditos_propios=round(
+            sum(r["importe"] for r in raw if r["importe"] > 0 and r["codigo"] in OWN_CREDIT_CODES), 2
+        ),
         debitos=round(-sum(r["importe"] for r in raw if r["importe"] < 0), 2),
         page_nos=[p for p, _ in pages],
         movements=movements,

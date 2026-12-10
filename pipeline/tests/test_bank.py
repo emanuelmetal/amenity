@@ -343,3 +343,10 @@ def test_a_reviewed_private_row_is_hidden_and_renamed_and_a_typo_fails(tipo, des
             bank.check_private_rows(lines, [typo])
     with pytest.raises(ValueError, match="not a readable statement"):
         bank.statements(_manifest(dict(pages())), private=[ref.model_copy(update={"page": 99})])
+
+
+def test_own_money_credits_are_a_separate_total():
+    page2 = PAGE2.replace("Saldo al 05/03/2026  1.056.000,00", "05/03/2026  0040  554  AC.CANCELACION PLAZO FIJO  44.000,00\nSaldo al 05/03/2026  1.100.000,00")  # fmt: skip
+    st = bank.parse(pages(final="1.100.000,00", page2=page2))
+    assert (st.creditos, st.creditos_propios) == (244_000, 44_000)
+    assert bank.parse(pages()).creditos_propios == 0

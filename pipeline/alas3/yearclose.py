@@ -6,7 +6,8 @@ receipt used at most once. This puts together:
 
 1. the administrator's balance (balance.py): its own arithmetic, continuity with the previous
    ejercicio, and that its expenses are exactly the liquidaciones of its months;
-2. the evidence (review.queue): gastos still without receipt or payment, receipts backing
+2. the declared income against the bank's credits and what was billed (ingresos.py);
+3. the evidence (review.queue): gastos still without receipt or payment, receipts backing
    more than their amount, receipts nobody used, receipts dated in another ejercicio, and
    rejections marked "comprobante duplicado".
 
@@ -91,6 +92,25 @@ def balance_section(desde: str) -> list[str]:
     return out
 
 
+def income_section(desde: str | None = None) -> list[str]:
+    """Declared income against the bank and what was billed (ingresos.py)."""
+    from .ingresos import load, report
+
+    if desde is None:
+        liqs = _liquidaciones()
+        if not liqs:
+            return ["No hay liquidaciones."]
+        desde = ejercicio(max(liqs))
+    _check_desde(desde)
+    cur = next((b for b in load_balances() if b.desde == desde), None)
+    return report(load(_months(desde)), cur)
+
+
+def _check_desde(desde: str | None) -> None:
+    if desde is None or int(desde[5:]) != EJERCICIO_START_MONTH:
+        raise SystemExit(f"--desde must be the first month of an ejercicio (YYYY-{EJERCICIO_START_MONTH:02d})")
+
+
 def _notes_section(cur) -> list[str]:
     """The Balance page: is there a note for every row (balance_notes.json)?"""
     from .balance import load_notes, rows
@@ -170,8 +190,7 @@ def report(desde: str | None = None) -> str:
     if desde is None:
         balances = load_balances()
         desde = ejercicio(balances[-1].hasta) if balances else None
-    if desde is None or int(desde[5:]) != EJERCICIO_START_MONTH:
-        raise SystemExit(f"--desde must be the first month of an ejercicio (YYYY-{EJERCICIO_START_MONTH:02d})")
+    _check_desde(desde)
     months = _months(desde)
     head = [f"Ejercicio {months[0]} a {months[-1]}", ""]
-    return "\n".join(head + balance_section(desde) + evidence_section(desde)) + "\n"
+    return "\n".join(head + balance_section(desde) + ["", *income_section(desde)] + evidence_section(desde)) + "\n"

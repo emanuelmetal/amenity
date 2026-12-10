@@ -66,6 +66,10 @@ What to check, every month and across months:
   already used elsewhere.
 - Receipts much older than the bundle they came in, presupuestos/cotizaciones billed as if paid, and
   receipts without a fiscal invoice (no CAE) for amounts where one is expected.
+- Ingresos (`make ingresos`, `alas3/ingresos.py`, also in `make ejercicio`): the declared income against the bank's
+  credits, and the expensas billed one month against those collected the next. Validating the administrator's own sums
+  is not enough. Money in the books that is not in the account is a missing record to ask for (cash book, other
+  account), never "ingresos no declarados". Totals per month only: never who paid.
 - Bank: debits without a gasto, payments to persons not matching the receipt's issuer, cheques, bank
   charges in line with the statement.
 - Fondo de reserva movements and their authorization (consejo/asamblea actas); extraordinary works
@@ -108,12 +112,13 @@ data/          git-ignored: inbox/ (admin PDFs; kind subfolders or classified by
 - `make ingest` → `make validate` → `make match` / `make review` → `make publish-local` | `make publish`
 - `make validate` also scores the transcriptions against the golden set (`data/work/golden.json`, `alas3/golden.py`: pages re-read by hand, transcribed receipts only, fields the page shows unambiguously); it fails below 90% field accuracy. Add pages to it when a new kind of receipt appears.
 - `alas3 ingest` reports as "to transcribe" every page without a transcription, including scans restricted only until checked (`receipts.CHECKABLE_REASONS`): never leave those silently hidden.
-- `make monthly` — ingest → validate → match → review-notes → observations, then prints the human steps
+- `make monthly` — ingest → validate → match → review-notes → observations → ingresos → salones, then prints the human steps
 - `make ipc` — refresh INDEC's IPC (`web/src/lib/ipc.ts`) after INDEC publishes a month (~13th)
 - `make observations [ARGS="--draft --period 2026-09"]` — auditor's observations log
 - `make preguntas [LOCAL=1]` — questions the neighbours left on the site without an answer, most voted first
 - `make salones` — cash books of the Quincho and the SUM: arithmetic, papers without a line, photos to transcribe
 - `make ejercicio [DESDE=2025-09]` — year-close check (balance + evidence of one ejercicio)
+- `make ingresos [DESDE=2025-09]` — declared income vs the bank and what was billed, per month (no names, totals only)
 - `make dev` — build SPA and run `wrangler dev` on :8788 with local D1/R2
 - `make new-link [LOCAL=1] [UNIT=UF12]`, `make rotate-link`, `make admin-link`
 - `make test` — pytest + ruff + vitest + tsc
