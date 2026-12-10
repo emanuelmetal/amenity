@@ -589,9 +589,4 @@ def publish(local: bool) -> None:
         save()
     if to_delete:
         print(f"  removed {len(to_delete)} files that are no longer published")
-    # 4. "Preguntale al portal" reads only this copy of the ask_* views (after the R2 cleanup, so
-    # a failed copy never leaves unpublished files behind; on failure the copy is emptied)
-    from .ask_sync import sync
-
-    sync(local)
     print(f"Published {len(manifests)} documents to {target} D1/R2.")

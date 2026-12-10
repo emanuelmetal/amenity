@@ -1,12 +1,9 @@
 /** Read-only JSON API (Phase 1). Every route runs behind `gate()` in worker.ts. */
 import { Hono } from "hono";
-import { ask } from "./ask";
 import { asamblea } from "./asamblea";
 import { comments } from "./comments";
 import { BACKED, COVERED, EVIDENCE_PERIODS, LACKS_PAYMENT, LACKS_RECEIPT } from "./coverage";
 import type { Env, SessionData } from "./env";
-
-export { BACKED } from "./coverage";
 
 type Bindings = Env & { session: SessionData };
 
@@ -717,7 +714,6 @@ async function orderedPublicPages(env: Env, json: string) {
 }
 
 api.route("/", comments);
-api.route("/ask", ask);
 api.route("/asamblea", asamblea);
 
 api.all("*", (c) => c.json({ error: "not_found" }, 404));

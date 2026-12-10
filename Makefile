@@ -13,10 +13,8 @@ setup:
 
 migrate:
 	$(WR) d1 migrations apply torre3 --remote
-	$(WR) d1 migrations apply torre3_ask --remote
 migrate-local:
 	$(WR) d1 migrations apply torre3 --local
-	$(WR) d1 migrations apply torre3_ask --local
 seed-local: migrate-local
 	$(WR) d1 execute torre3 --local --yes --file ../db/seed.dev.sql
 	$(WR) d1 execute torre3 --local --yes --file ../db/rebuild_fts.sql

@@ -1,4 +1,4 @@
-import { BookOpen, Building2, MessagesSquare, Presentation, Scale, ClipboardCheck, FileText, HelpCircle, LayoutDashboard, Menu, MessageSquare, NotebookPen, PartyPopper, Receipt, Search, Sparkles } from "lucide-react";
+import { BookOpen, Building2, MessagesSquare, Presentation, Scale, ClipboardCheck, FileText, HelpCircle, LayoutDashboard, Menu, MessageSquare, NotebookPen, PartyPopper, Receipt, Search } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { formatDate } from "../lib/format";
@@ -11,7 +11,6 @@ const NAV: { section: string; items: { to: string; label: string; icon: ReactNod
       { to: "/", label: "Inicio", icon: <LayoutDashboard size={18} />, end: true },
       { to: "/preguntas", label: "Preguntas de los vecinos", icon: <MessagesSquare size={18} /> },
       { to: "/buscar", label: "Buscar", icon: <Search size={18} /> },
-      { to: "/preguntar", label: "Preguntar", icon: <Sparkles size={18} /> },
       { to: "/comentarios", label: "Comentarios", icon: <MessageSquare size={18} /> },
     ],
   },

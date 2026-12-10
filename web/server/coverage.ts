@@ -1,5 +1,5 @@
 /** Evidence coverage of an expense line, as SQL fragments (shared by api.ts, asamblea.ts).
- *  Mirrors `line_coverage` in pipeline/alas3/review.py and the ask_gastos view. */
+ *  Mirrors `line_coverage` in pipeline/alas3/review.py. */
 
 /** A link counts as "has a receipt" when a human confirmed it or the match is confident;
  *  "posible coincidencia" links (score < 0.9) are shown but not counted as coverage. */

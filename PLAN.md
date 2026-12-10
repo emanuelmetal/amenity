@@ -33,7 +33,6 @@ The costly, failure-prone work (OCR, AI extraction, matching) runs **offline as 
                                                      │ Pages Functions: Hono API   │
                                                      │ D1: SQLite + FTS5 search    │
                                                      │ R2: originals + page images │
-                                                     │ Workers AI: Q&A (phase 4)   │
                                                      └─────────────────────────────┘
 ```
 
@@ -46,13 +45,12 @@ The costly, failure-prone work (OCR, AI extraction, matching) runs **offline as 
 | Database | Cloudflare D1 (SQLite) | 5 GB. Supports **FTS5** full-text search |
 | Original PDFs + page images | Cloudflare R2, **private** bucket | 10 GB storage, **free egress** (useful for viewing scans) |
 | Login, neighbours only | **Access link → signed cookie**, checked in Pages middleware (no IdP, no email) | Built on D1 + one middleware file. Works for 64 units or more |
-| Natural-language Q&A (later) | Workers AI | 10,000 neurons/day free. Per third-party trackers, not used for training |
 
 **Why not Vercel + Supabase?**
 
 - Vercel Hobby would work: a condo portal counts as non-commercial, and Hobby is limited to non-commercial use. However, Vercel Blob is small, and you would still need separate auth, a separate database and separate storage.
 - Supabase's free tier **pauses projects after 7 days without activity**. That's a bad fit for a portal neighbours open every few weeks.
-- Cloudflare provides the database, file storage and AI on one free account, and serving scans costs nothing because egress is free.
+- Cloudflare provides the database and file storage on one free account, and serving scans costs nothing because egress is free.
 
 **Fallback (if you prefer Next.js/Vercel):** Vercel Hobby (Next.js) + Neon Postgres (free plan: scales to zero, 0.5–1 GB) + R2 for files + Auth.js email magic links. Same data model.
 
@@ -166,7 +164,6 @@ search_fts  -- FTS5 virtual table over page text, articles, acta items, expense 
 6. **Actas:** timeline, decisions and tasks, and links to the related expenses.
 7. **Buscar:** global FTS5 search with snippets that jump to the exact page.
 8. **Comentarios** on any expense, ticket, article or acta, plus a general board.
-9. **Preguntale al portal** (phase 4): natural-language question → LLM generates **read-only SQL against whitelisted views** → result table plus the SQL shown for transparency. Runs on Workers AI's free daily allocation.
 
 ## 7. Anonymous comments, done honestly
 
@@ -217,7 +214,7 @@ Research run on 2026-11-14. Verify licences and versions when installing.
 **"Chat with your docs" apps (AnythingLLM MIT, Open WebUI):**
 
 - Fine for questions about the rules, but they **can't sum money reliably**: totals need SQL, not retrieval (RAG).
-- Hence the design in §6.9: NL→SQL on whitelisted views for amounts, plus FTS5 snippets for text questions.
+- Hence the saved analyses (SQL) for amounts, plus FTS5 snippets for text questions.
 
 **BI tools:**
 
@@ -254,7 +251,7 @@ alas3-portal/
 | **1. MVP read-only** | Pipeline for reglamento + liquidaciones (born-digital first); D1 schema; site with Reglamento, Gastos table, global search, page viewer; access-link middleware (Mode A) + `make new-link` / `make rotate-link` / `make admin-link` | A neighbour opens the link, reads article X with its original scan, and filters expenses by rubro. A request without the cookie, including a direct file URL, gets nothing |
 | **2. Tickets + links** | OCR + QR + AI extraction for comprobantes; matching + review queue; dashboard and saved analyses (taxis, by rubro, without ticket) | ≥ 90% field accuracy on the golden set; "taxis to encargado" answer matches a manual count |
 | **3. Actas + comments** | Acta extraction + cross-links; comments with HMAC, reports and moderation | Two moderators can hide/restore; comments show as anonymous |
-| **4. Ask + routine** | NL→SQL Q&A on whitelisted views; `make monthly` routine (optionally a GitHub Action); backups | New month published in < 30 min of human time |
+| **4. Routine** | `make monthly` routine (optionally a GitHub Action); backups | New month published in < 30 min of human time |
 
 **Prompt to start Claude Code:**
 > (Run with `/model opusplan` and start in plan mode.) Read `PLAN.md` and `design/DESIGN.md`. First create the `checker` (haiku) and `reviewer` (sonnet, read-only) subagents described in §10b. Use `design/theme.css` as the Tailwind v4 theme. Scaffold the repo exactly as in §10, write `CLAUDE.md` from it, implement Phase 1 only, and stop for review. Use the sample files in `data/inbox/`. UI text in Spanish (es-AR), code in English. Never commit anything under `data/`.
