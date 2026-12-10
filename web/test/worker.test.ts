@@ -673,3 +673,109 @@ describe("comments: review fixes", () => {
     expect(await (await call("/api/moderation", { cookie: await login(ADMIN_TOKEN) })).json()).toEqual([]);
   });
 });
+
+describe("preguntas: neighbours' questions and votes", () => {
+  const UNIT = "D".repeat(43);
+  const post = (cookie: string, path: string, body: unknown, origin = BASE) =>
+    call(path, { method: "POST", body: JSON.stringify(body), cookie, headers: { "Content-Type": "application/json", Origin: origin } });
+  const get = async (cookie: string, path: string) => (await call(path, { cookie })).json() as Promise<any>;
+  const ask = async (cookie: string, body: string) => (await (await post(cookie, "/api/comments", { entity_type: "question", body })).json()).id as number;
+  const vote = (cookie: string, id: unknown, voto = true, tipo = "recibida") => post(cookie, "/api/preguntas/voto", { tipo, id, voto });
+  const reopen = async (cookie: string, token: string) =>
+    (await call(`/acceso?k=${token}`, { cookie })).headers.get("Set-Cookie")!.split(";")[0];
+  const device = (cookie: string) => JSON.parse(atob(cookie.split("=")[1].split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).did;
+
+  beforeEach(async () => {
+    raw.prepare("INSERT INTO access_codes (id, code_hash, kind, unit_label) VALUES (9, ?, 'unit', 'UF1')").run(await sha256Hex(UNIT));
+    raw.exec("INSERT INTO preguntas (id, orden, fecha, pregunta, resumen) VALUES ('taxis', 0, '2026-12-01', '¿Taxis?', 'Sí.')");
+  });
+
+  it("lists a question at once and counts one vote per device, which can be taken back", async () => {
+    const a = await login();
+    const b = await login();
+    const id = await ask(a, "¿Y la bomba de agua?");
+    expect(await (await vote(a, id)).json()).toEqual({ votos: 1, mi_voto: true });
+    expect(await (await vote(a, id)).json()).toEqual({ votos: 1, mi_voto: true });
+    expect(await (await vote(b, id)).json()).toEqual({ votos: 2, mi_voto: true });
+    expect(await (await vote(b, id, false)).json()).toEqual({ votos: 1, mi_voto: false });
+    expect(await get(a, "/api/preguntas/recibidas")).toMatchObject([{ id, votos: 1, mi_voto: true, mine: true, author: "Vecino/a anónimo/a" }]);
+    expect(await get(b, "/api/preguntas/recibidas")).toMatchObject([{ id, votos: 1, mi_voto: false, mine: false }]);
+    expect(await (await vote(b, "taxis", true, "pregunta")).json()).toEqual({ votos: 1, mi_voto: true });
+    expect(await get(a, "/api/preguntas")).toMatchObject([{ id: "taxis", votos: 1, mi_voto: false }]);
+  });
+
+  it("keeps the vote when the link is opened again or rotated, but never carries the device to a unit link", async () => {
+    const a = await login();
+    const id = await ask(a, "¿Y la bomba?");
+    await vote(a, id);
+    expect(await (await vote(await reopen(a, TOKEN), id)).json()).toEqual({ votos: 1, mi_voto: true });
+    const NEW = "E".repeat(43);
+    raw.prepare("INSERT INTO access_codes (id, code_hash, kind) VALUES (10, ?, 'shared')").run(await sha256Hex(NEW));
+    expect(device(await reopen(a, NEW))).toBe(device(a));
+    const unit = await reopen(a, UNIT);
+    expect(device(unit)).not.toBe(device(a));
+    expect(device(await reopen(unit, TOKEN))).not.toBe(device(unit));
+    // A cookie this site did not sign gives no device id.
+    const forged = await sign({ cid: 1, kind: "shared", did: "elegido", exp: 4102444800 }, "y".repeat(64), "HS256");
+    expect(device(await reopen(`t3s=${forged}`, TOKEN))).not.toBe("elegido");
+  });
+
+  it("counts one vote per apartment on unit links", async () => {
+    const id = await ask(await login(), "¿Y la bomba?");
+    await vote(await login(UNIT), id);
+    expect(await (await vote(await login(UNIT), id)).json()).toEqual({ votos: 1, mi_voto: true });
+  });
+
+  it("refuses other sites, bad input, hidden questions and comments that are not questions", async () => {
+    const a = await login();
+    const id = await ask(a, "¿Y la bomba?");
+    expect((await post(a, "/api/preguntas/voto", { tipo: "recibida", id, voto: true }, "https://evil.example")).status).toBe(403);
+    expect((await call("/api/preguntas/recibidas")).status).toBe(401);
+    for (const bad of [null, {}, { tipo: "x", id, voto: true }, { tipo: "recibida", id, voto: 1 }, { tipo: "recibida", id: "1 OR 1", voto: true }, { tipo: "pregunta", id: 1, voto: true }])
+      expect((await post(a, "/api/preguntas/voto", bad)).status).toBe(400);
+    expect((await vote(a, "nada", true, "pregunta")).status).toBe(404);
+    const { id: comment } = await (await post(a, "/api/comments", { entity_type: "general", body: "hola" })).json();
+    expect((await vote(a, comment)).status).toBe(404);
+    expect((await post(a, "/api/comments", { entity_type: "question", body: "x".repeat(301) })).status).toBe(400);
+    const admin = await login(ADMIN_TOKEN);
+    await post(admin, `/api/comments/${id}/moderate`, { action: "hide" });
+    expect((await vote(a, id)).status).toBe(404);
+    expect(await get(a, "/api/preguntas/recibidas")).toEqual([]);
+    expect(await get(admin, "/api/preguntas/recibidas")).toMatchObject([{ id, status: "hidden" }]);
+    expect(raw.prepare("SELECT count(*) AS n FROM pregunta_votes").get()).toEqual({ n: 0 });
+  });
+
+  it("sorts by votes, and an answered question hands its votes over once per voter", async () => {
+    const a = await login();
+    const b = await login();
+    const first = await ask(a, "¿Primera?");
+    const second = await ask(a, "¿Segunda?");
+    await vote(a, second);
+    await vote(b, second);
+    expect((await get(a, "/api/preguntas/recibidas")).map((r: any) => r.id)).toEqual([second, first]);
+    await vote(a, "taxis", true, "pregunta");
+    const { ref } = raw.prepare("SELECT id || '@' || strftime('%Y%m%d%H%M%S', created_at) AS ref FROM comments WHERE id = ?").get(second) as any;
+    raw.prepare("UPDATE preguntas SET recibidas_json = ? WHERE id = 'taxis'").run(JSON.stringify([ref]));
+    expect((await get(a, "/api/preguntas/recibidas")).map((r: any) => r.id)).toEqual([first]);
+    expect(await get(b, "/api/preguntas")).toMatchObject([{ votos: 2, mi_voto: true }]);
+    expect(await (await vote(a, "taxis", false, "pregunta")).json()).toEqual({ votos: 1, mi_voto: false });
+    expect(await (await vote(b, "taxis", false, "pregunta")).json()).toEqual({ votos: 0, mi_voto: false });
+  });
+
+  it("never returns a key, and a vote cannot be matched to the same person's comments", async () => {
+    const a = await login();
+    const id = await ask(a, "¿Y la bomba?");
+    await vote(a, id);
+    const { author_key } = raw.prepare("SELECT author_key FROM comments").get() as any;
+    const { voter_key } = raw.prepare("SELECT voter_key FROM pregunta_votes").get() as any;
+    expect(voter_key).toMatch(/^[0-9a-f]{64}$/);
+    expect(voter_key).not.toBe(author_key);
+    const admin = await login(ADMIN_TOKEN);
+    for (const cookie of [a, admin])
+      for (const path of ["/api/preguntas", "/api/preguntas/recibidas", "/api/comments/recent"]) {
+        const text = JSON.stringify(await get(cookie, path));
+        for (const secret of [author_key, voter_key, "access_code_id", "author_key", "voter_key"]) expect(text).not.toContain(secret);
+      }
+    expect(await get(a, "/api/comments/recent")).toMatchObject([{ id, entity_type: "question" }]);
+  });
+});

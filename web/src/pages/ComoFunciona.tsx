@@ -38,8 +38,8 @@ export default function ComoFunciona() {
             <li>Todos los comentarios se muestran como “Vecino/a anónimo/a”. El sitio no muestra a nadie quién escribió qué.</li>
             <li>
               Cada navegador recibe al entrar un identificador al azar, guardado en su sesión. El sitio guarda una huella cifrada de ese
-              identificador (no el identificador en sí) para poder limitar a 10 comentarios por día, dejarte borrar los tuyos y contar una
-              sola denuncia por dispositivo. Si entrás de nuevo con el enlace o desde otro navegador, sos otro dispositivo.
+              identificador (no el identificador en sí) para poder limitar a 10 comentarios y preguntas por día, dejarte borrar los tuyos y contar una
+              sola denuncia por dispositivo. Si entrás desde otro navegador, o borrás las cookies, sos otro dispositivo.
             </li>
             <li>
               El sitio también guarda con qué enlace de acceso se escribió cada comentario. Con el enlace compartido de toda la torre eso
@@ -51,6 +51,17 @@ export default function ComoFunciona() {
               ocultarlo o restaurarlo. Cada decisión de moderación queda registrada.
             </li>
             <li>Ser anónimo en el sitio no quita la responsabilidad legal de cada persona por lo que escribe.</li>
+          </ul>
+        </Card>
+        <Card title="Preguntas y votos">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>En Preguntas de los vecinos podés dejar tu pregunta. Se publica al instante, anónima y con las mismas reglas que un comentario.</li>
+            <li>
+              Con “Me interesa” votás las preguntas que más te importan. Las más votadas sin responder aparecen primero. Cada dispositivo
+              tiene un solo voto por pregunta y lo puede sacar. Con un enlace por departamento, el voto es uno por departamento.
+            </li>
+            <li>El sitio guarda una huella cifrada de tu dispositivo con cada voto, distinta de la de los comentarios. No muestra quién votó.</li>
+            <li>Como no hay usuarios, alguien podría votar desde dos dispositivos. Los votos sirven de guía: no son una votación formal.</li>
           </ul>
         </Card>
         <Card title="Privacidad">

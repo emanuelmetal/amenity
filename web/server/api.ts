@@ -4,6 +4,7 @@ import { asamblea } from "./asamblea";
 import { comments } from "./comments";
 import { BACKED, COVERED, EVIDENCE_PERIODS, LACKS_PAYMENT, LACKS_RECEIPT } from "./coverage";
 import type { Env, SessionData } from "./env";
+import { PREGUNTA_VOTES, voterKey, votes } from "./votes";
 
 type Bindings = Env & { session: SessionData };
 
@@ -414,15 +415,17 @@ const SITE_ROUTE = /^\/(gastos|comprobantes|balance|observaciones|actas|reglamen
 api.get("/preguntas", async (c) => {
   const [preguntas, obs] = await c.env.DB.batch([
     c.env.DB.prepare(
-      "SELECT id, fecha, pregunta, resumen, puntos_json, links_json, observation_ids_json, vista, verified FROM preguntas ORDER BY orden",
-    ),
+      `SELECT p.id, p.fecha, p.pregunta, p.resumen, p.puntos_json, p.links_json, p.vista, p.verified, ${PREGUNTA_VOTES}
+       FROM preguntas p ORDER BY p.orden`,
+    ).bind(await voterKey(c.env, c.env.session)),
     c.env.DB.prepare(
       `SELECT DISTINCT p.id AS pregunta, o.id, o.titulo, o.estado FROM preguntas p, json_each(p.observation_ids_json) j
        JOIN observations o ON o.id = j.value`,
     ),
   ]);
-  type Row = { id: string; fecha: string; pregunta: string; resumen: string; puntos_json: string; links_json: string; vista: string | null; verified: number };
+  type Row = { id: string; fecha: string; pregunta: string; resumen: string; puntos_json: string; links_json: string; vista: string | null; verified: number; votos: number; mi_voto: number };
   type Obs = { pregunta: string; id: string; titulo: string; estado: string };
+  c.header("Cache-Control", "no-store"); // mi_voto is the viewer's own
   return c.json(
     (preguntas.results as Row[]).map((p) => ({
       id: p.id,
@@ -435,6 +438,8 @@ api.get("/preguntas", async (c) => {
       // Only a live table the server offers (ANALYSES); anything else shows the answer alone.
       vista: p.vista && ANALYSES.has(p.vista) ? p.vista : null,
       verified: p.verified,
+      votos: p.votos,
+      mi_voto: p.mi_voto === 1,
     })),
   );
 });
@@ -713,6 +718,7 @@ async function orderedPublicPages(env: Env, json: string) {
   return pages.sort((a, b) => (pos.get(a.id) ?? 0) - (pos.get(b.id) ?? 0));
 }
 
+api.route("/preguntas", votes);
 api.route("/", comments);
 api.route("/asamblea", asamblea);
 

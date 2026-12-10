@@ -1,30 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EyeOff, Flag, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, api, send, type Comment, type CommentEntity, type Me } from "../lib/api";
 import { formatTimestamp } from "../lib/format";
 import { Button, ErrorBox, Loading } from "./ui";
 
 export const MAX_BODY = 2000;
+export const MAX_QUESTION = 300;
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/me"), staleTime: Infinity });
 }
 
 const ERRORS: Record<string, string> = {
-  rate_limited: "Llegaste al máximo de 10 comentarios por día. Probá mañana.",
-  personal_data: "El comentario parece tener un CUIL, DNI o CBU. Sacalo antes de publicar.",
-  bad_body: `El comentario tiene que tener entre 1 y ${MAX_BODY} caracteres.`,
+  rate_limited: "Llegaste al máximo de 10 comentarios y preguntas por día. Probá mañana.",
+  personal_data: "El texto parece tener un CUIL, DNI o CBU. Sacalo antes de publicar.",
   not_found: "Ya no existe lo que estás comentando.",
 };
 
-function errorText(e: unknown): string {
+function errorText(e: unknown, max: number): string {
   const code = (e as ApiError & { code?: string }).code;
+  if (code === "bad_body") return `El texto tiene que tener entre 1 y ${max} caracteres.`;
   return (code && ERRORS[code]) || "No se pudo publicar. Probá de nuevo.";
 }
 
 /** One comment, with the actions this viewer may take on it. */
-export function CommentItem({ c, admin, onChanged }: { c: Comment; admin: boolean; onChanged: () => void }) {
+export function CommentItem({ c, admin, onChanged, children }: { c: Comment; admin: boolean; onChanged: () => void; children?: ReactNode }) {
+  const it = c.entity_type === "question" ? { your: "tu pregunta", this: "esta pregunta" } : { your: "tu comentario", this: "este comentario" };
   const [reported, setReported] = useState(false);
   const act = useMutation({
     mutationFn: (a: "delete" | "report" | "hide" | "restore") =>
@@ -51,29 +53,30 @@ export function CommentItem({ c, admin, onChanged }: { c: Comment; admin: boolea
         {admin && (c.reports ?? 0) > 0 && <span>{c.reports} denuncias</span>}
       </div>
       <p className="whitespace-pre-line break-words text-sm text-gray-900">{c.body}</p>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap items-center gap-1">
+        {children}
         {c.mine && (
-          <Button variant="ghost" className="h-7 px-2 text-xs" disabled={act.isPending} onClick={() => run("delete", "¿Borrar tu comentario?")}>
+          <Button variant="ghost" className="h-7 w-auto px-2 text-xs" disabled={act.isPending} onClick={() => run("delete", `¿Borrar ${it.your}?`)}>
             <Trash2 size={14} /> Borrar
           </Button>
         )}
         {!c.mine && c.status === "visible" && (
           <Button
             variant="ghost"
-            className="h-7 px-2 text-xs"
+            className="h-7 w-auto px-2 text-xs"
             disabled={act.isPending || reported}
-            onClick={() => run("report", "¿Denunciar este comentario? Con 3 denuncias se oculta hasta que lo revise un moderador.")}
+            onClick={() => run("report", `¿Denunciar ${it.this}? Con 3 denuncias se oculta hasta la revisión de un moderador.`)}
           >
             <Flag size={14} /> {reported ? "Denunciado" : "Denunciar"}
           </Button>
         )}
         {admin && c.status === "visible" && (
-          <Button variant="ghost" className="h-7 px-2 text-xs" disabled={act.isPending} onClick={() => run("hide", "¿Ocultar este comentario?")}>
+          <Button variant="ghost" className="h-7 w-auto px-2 text-xs" disabled={act.isPending} onClick={() => run("hide", `¿Ocultar ${it.this}?`)}>
             <EyeOff size={14} /> Ocultar
           </Button>
         )}
         {admin && c.status === "hidden" && (
-          <Button variant="ghost" className="h-7 px-2 text-xs" disabled={act.isPending} onClick={() => run("restore")}>
+          <Button variant="ghost" className="h-7 w-auto px-2 text-xs" disabled={act.isPending} onClick={() => run("restore")}>
             <RotateCcw size={14} /> Restaurar
           </Button>
         )}
@@ -84,6 +87,8 @@ export function CommentItem({ c, admin, onChanged }: { c: Comment; admin: boolea
 }
 
 export function CommentForm({ entityType, entityId, onPosted }: { entityType: CommentEntity; entityId: number | string | null; onPosted: () => void }) {
+  const question = entityType === "question";
+  const max = question ? MAX_QUESTION : MAX_BODY;
   const [body, setBody] = useState("");
   const post = useMutation({
     mutationFn: () => send<Comment>("POST", "/comments", { entity_type: entityType, entity_id: entityId, body }),
@@ -101,21 +106,21 @@ export function CommentForm({ entityType, entityId, onPosted }: { entityType: Co
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
-        maxLength={MAX_BODY}
-        rows={3}
-        placeholder="Escribí un comentario. Se publica como “Vecino/a anónimo/a”."
-        aria-label="Comentario"
+        maxLength={max}
+        rows={question ? 2 : 3}
+        placeholder={`${question ? "Escribí tu pregunta" : "Escribí un comentario"}. Se publica como “Vecino/a anónimo/a”.`}
+        aria-label={question ? "Tu pregunta" : "Comentario"}
         className="w-full rounded-lg border border-gray-300 p-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
       />
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-gray-500">
-          Sin insultos ni datos personales. {body.length > MAX_BODY - 200 && `${body.length}/${MAX_BODY}`}
+          Sin insultos ni datos personales. {body.length > max * 0.9 && `${body.length}/${max}`}
         </span>
         <Button variant="primary" type="submit" disabled={post.isPending || !body.trim()}>
           Publicar
         </Button>
       </div>
-      {post.error && <p className="text-xs text-error">{errorText(post.error)}</p>}
+      {post.error && <p className="text-xs text-error">{errorText(post.error, max)}</p>}
     </form>
   );
 }

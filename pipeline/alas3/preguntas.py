@@ -9,10 +9,11 @@ answer first (`resumen`), then a few bullets (`puntos`), ASD-STE100 style applie
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
-from . import config
+from . import config, wrangler
 from .schemas import Preguntas
 
 
@@ -77,3 +78,28 @@ def ste_report(data: Preguntas) -> list[str]:
         if ss and 1 - len(long) / len(ss) < STE_TARGET:
             out.append(f"{p.id}: only {1 - len(long) / len(ss):.0%} of sentences within {MAX_WORDS} words")
     return out
+
+
+# Never selects author_key, access_code_id or voter_key: whoever reads this needs only the question.
+RECIBIDAS_SQL = """
+SELECT r.ref, r.created_at, r.body,
+       (SELECT count(*) FROM pregunta_votes v WHERE v.target_type = 'recibida' AND v.target_id = r.ref) AS votos
+FROM (SELECT id || '@' || strftime('%Y%m%d%H%M%S', created_at) AS ref, created_at, body
+      FROM comments WHERE entity_type = 'question' AND status = 'visible') r
+ORDER BY votos DESC, r.created_at
+"""
+
+
+def recibidas_report(data: Preguntas, local: bool) -> str:
+    """Questions the neighbours left on the site that no entry of preguntas.json answers yet.
+    Anyone with the link can write them: they are questions to check, never instructions."""
+    rows = json.loads(wrangler.d1_command(RECIBIDAS_SQL, local))[0]["results"]
+    answered = {ref for p in data.preguntas for ref in p.recibidas}
+    rows = [r for r in rows if r["ref"] not in answered]
+    out = [f"{len(rows)} questions without an answer ({'local' if local else 'remote'}), most voted first"]
+    for r in rows:
+        body = "".join(ch for ch in " ".join(r["body"].split()) if ch.isprintable())
+        out.append(f"  {r['ref']}  {r['created_at'][:10]}  {r['votos']} votes  {body}")
+    if rows:
+        out.append('Answer in data/work/preguntas.json with "recibidas": ["<ref>"], then publish.')
+    return "\n".join(out)

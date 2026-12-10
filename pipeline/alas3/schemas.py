@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -594,6 +594,9 @@ class Pregunta(BaseModel):
     puntos: list[str] = Field(default_factory=list, max_length=6)  # short bullets
     links: list[PreguntaLink] = Field(default_factory=list)
     observaciones: list[str] = Field(default_factory=list)  # Observation ids
+    # Questions left on the site that this entry answers, as `make preguntas` prints them
+    # ("<comment id>@<YYYYMMDDHHMMSS>"): they leave the "Sin responder" list, and their votes count here.
+    recibidas: list[Annotated[str, Field(pattern=r"^\d+@\d{14}$")]] = Field(default_factory=list)
     vista: Literal[PREGUNTA_VISTAS] | None = None  # type: ignore[valid-type]  # live table under the answer
     verified: bool = False  # the owner read it and agrees
 

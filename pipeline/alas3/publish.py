@@ -154,10 +154,11 @@ def _preguntas_sql(data, obs_ids: set[str]) -> list[str]:
     for i, p in enumerate(data.preguntas):
         links = [{"label": redact_text(lk.label), "to": lk.to} for lk in p.links]
         stmts.append(
-            "INSERT INTO preguntas (id, orden, fecha, pregunta, resumen, puntos_json, links_json, observation_ids_json, vista, verified) VALUES "
+            "INSERT INTO preguntas (id, orden, fecha, pregunta, resumen, puntos_json, links_json, observation_ids_json, recibidas_json, vista, verified) VALUES "
             f"({q(p.id)}, {i}, {q(p.fecha)}, {qr(p.pregunta)}, {qr(p.resumen)}, "
             f"{q(json.dumps([redact_text(t) for t in p.puntos], ensure_ascii=False))}, "
-            f"{q(json.dumps(links, ensure_ascii=False))}, {q(json.dumps(p.observaciones))}, {q(p.vista)}, {q(p.verified)});"
+            f"{q(json.dumps(links, ensure_ascii=False))}, {q(json.dumps(p.observaciones))}, "
+            f"{q(json.dumps(p.recibidas))}, {q(p.vista)}, {q(p.verified)});"
         )
     return stmts
 

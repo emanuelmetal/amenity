@@ -299,7 +299,7 @@ export interface ActaDetail extends Omit<ActaSummary, "items"> {
   }[];
 }
 
-export type CommentEntity = "general" | "expense" | "ticket" | "article" | "acta" | "observation";
+export type CommentEntity = "general" | "question" | "expense" | "ticket" | "article" | "acta" | "observation";
 export interface Comment {
   id: number;
   entity_type: CommentEntity;
@@ -312,6 +312,8 @@ export interface Comment {
   reports?: number; // admins only
   moderated?: number;
   label?: string | null; // recent feed: what it is about
+  votos?: number; // questions left on /preguntas
+  mi_voto?: boolean;
   history?: { action: "hide" | "restore"; moderator: number; at: string }[];
 }
 

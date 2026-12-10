@@ -194,6 +194,14 @@ def cmd_salones(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_preguntas(args: argparse.Namespace) -> int:
+    """Questions the neighbours left on the site, still without an answer."""
+    from .preguntas import load_preguntas, recibidas_report
+
+    print(recibidas_report(load_preguntas(), args.local))
+    return 0
+
+
 def cmd_balance_pdf(args: argparse.Namespace) -> int:
     """The Balance page as a printable report for the owners (data/out/balance-<desde>.pdf)."""
     from .balance_report import write
@@ -235,6 +243,10 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("salones", help="check the cash books of the Quincho and the SUM")
     s.set_defaults(fn=cmd_salones)
+
+    s = sub.add_parser("preguntas", help="questions the neighbours left, without an answer yet")
+    s.add_argument("--local", action="store_true")
+    s.set_defaults(fn=cmd_preguntas)
 
     s = sub.add_parser("review", help="local review page for receipts and links")
     s.add_argument("--port", type=int, default=8790)
