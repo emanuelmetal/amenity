@@ -70,6 +70,12 @@ What to check, every month and across months:
   credits, and the expensas billed one month against those collected the next. Validating the administrator's own sums
   is not enough. Money in the books that is not in the account is a missing record to ask for (cash book, other
   account), never "ingresos no declarados". Totals per month only: never who paid.
+  The Balance page shows only declared income vs bank credits per month ("Ingresos declarados y banco",
+  `ingresos_meses`, note in `secciones.ingresos_mes` of `balance_notes.json`); owner decision 2026-12-10: the
+  comparison with what was billed and the debt is too complex for the neighbours, so it stays in `make ingresos` and
+  the debt is not published. There, the building's total debt ("Importe Mora Edificio") is read from the inbox PDF in
+  memory, never the units. Declared income is already net of it and it is a running balance, so only its monthly
+  CHANGE is discounted from what was billed, never the whole debt.
 - Bank: debits without a gasto, payments to persons not matching the receipt's issuer, cheques, bank
   charges in line with the statement.
 - Fondo de reserva movements and their authorization (consejo/asamblea actas); extraordinary works

@@ -1,6 +1,7 @@
 """Declared income against the bank and what was billed. Invented data only."""
 
-from alas3.ingresos import build, prorrateadas, report
+from alas3.ingresos import build, mora_total, prorrateadas, report
+from alas3.publish import build_sql
 from alas3.schemas import BankStatement, Fondo, Liquidacion, LiquidacionLine, Resumen, ResumenItem
 
 
@@ -56,9 +57,50 @@ def test_billed_is_compared_with_the_next_month_and_never_estimated():
     rows = build(["2025-12", "2026-01"], {"2025-12": DEC, "2026-01": JAN}, {}, {"2025-12": 950.0, "2026-01": 1.0})
     assert [r.emitido for r in rows] == [None, 950.0]
     text = "\n".join(report(rows))
-    assert "no se sabe lo emitido para: 2025-12" in text
+    assert "no se puede calcular: 2025-12, 2026-01" in text  # billed is known, the debt is not
 
 
 def test_prorrateadas():
     assert prorrateadas("x\nTOTAL EXPENSAS PRORRATEADAS:  $ 12.345.678,90\ny") == 12_345_678.90
     assert prorrateadas("nada") is None
+
+
+def test_only_the_change_in_debt_is_discounted():
+    liqs = {"2025-12": DEC, "2026-01": JAN}
+    rows = build(["2025-12", "2026-01"], liqs, {}, {"2025-12": 950.0}, {"2025-12": 300.0, "2026-01": 340.0})
+    # 950 billed, 40 of new debt: 910 should have come in, 900 are declared.
+    assert [(r.mora, r.mora_cambio, r.esperado) for r in rows] == [(300.0, None, None), (340.0, 40.0, 910.0)]
+    assert build(["2026-01"], liqs, {}, {"2025-12": 950.0}, {"2026-01": 340.0})[0].esperado is None
+
+
+DEBT = """Unidades con deudas al: 01/2026  Importe Mora Edificio: 1.234.000,00
+Unidad  Importe  Unidad  Importe
+ 9/A 901  1.000.000,00  9/B 902  234.000,00"""
+
+
+def test_of_the_debt_block_only_the_total_is_read():
+    assert mora_total(DEBT) == 1_234_000.0
+    assert mora_total("nada") is None
+    assert mora_total(DEBT + "\nImporte Mora Edificio: 5,00") is None  # two totals: which one?
+
+
+def test_published_months_carry_only_income_totals_never_the_debt():
+    rows = build(["2026-01"], {"2026-01": JAN}, {}, {}, {"2026-01": mora_total(DEBT)})
+    sql = [s for s in build_sql([], ingresos=rows).splitlines() if "ingresos_meses" in s]
+    assert sql == [
+        "DELETE FROM ingresos_meses;",
+        "INSERT INTO ingresos_meses (period, declarado, banco) VALUES ('2026-01', 900.0, NULL);",
+    ]
+    assert "ingresos_meses" not in build_sql([])  # not given: published months untouched
+
+
+def test_a_total_on_another_line_is_not_taken_from_a_unit():
+    assert mora_total("Importe Mora Edificio:\n  1.000,00  9/A") is None
+
+
+def test_a_liquidacion_that_does_not_close_keeps_its_month_without_figures():
+    rows = build(["2025-12", "2026-01"], {"2025-12": DEC, "2026-01": JAN}, {"2026-01": _stmt("2026-01", 1.0)}, {},
+                 {"2026-01": 5.0}, {"2026-01"})  # fmt: skip
+    assert (rows[1].period, rows[1].entra, rows[1].expensas, rows[1].mora) == ("2026-01", None, None, 5.0)
+    assert "no cierra" in "\n".join(report(rows))
+    assert "('2026-01', NULL, NULL)" in build_sql([], ingresos=rows)

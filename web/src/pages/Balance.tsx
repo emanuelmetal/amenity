@@ -3,8 +3,8 @@ import { ChevronDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Card, Empty, ErrorBox, Loading, PageHeader, Select, StatusTag, useScrollToHash } from "../components/ui";
-import { api, type BalanceDetail, type BalanceRow, type BalanceSummary } from "../lib/api";
-import { formatDate, formatMoney, formatPeriod } from "../lib/format";
+import { api, type BalanceDetail, type BalanceRow, type BalanceSummary, type IngresoMes } from "../lib/api";
+import { formatDate, formatMoney, formatMoneyRound, formatPeriod, formatPeriodShort } from "../lib/format";
 import { ExpensePanel } from "./Gastos";
 
 const CENT = 0.01;
@@ -168,6 +168,79 @@ function Equation({ items }: { items: { label: string; value: number | null; sig
   );
 }
 
+const num = "tabular whitespace-nowrap px-1 py-1.5 text-right sm:px-3";
+const headCell = "px-1 py-1.5 text-right align-bottom text-xs font-semibold text-gray-500 first:text-left sm:px-3";
+const total = <T,>(rs: T[], f: (r: T) => number) => rs.reduce((s, r) => s + f(r), 0);
+
+function MonthTable({ caption, head, rows, foot }: { caption: string; head: string[]; rows: { mes: string; cells: (number | null)[] }[]; foot: (number | null)[] | null }) {
+  return (
+    <div className="-mx-1 overflow-x-auto sm:-mx-3">
+      <table className="w-full text-xs sm:text-sm">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>{["Mes", ...head].map((h) => <th key={h} scope="col" className={headCell}>{h}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {rows.map((r) => (
+            <tr key={r.mes}>
+              <th scope="row" className="whitespace-nowrap px-1 py-1.5 text-left font-normal text-gray-700 sm:px-3">
+                <span className="sm:hidden">{formatPeriodShort(r.mes)}</span>
+                <span className="hidden sm:inline">{formatPeriod(r.mes)}</span>
+              </th>
+              {r.cells.map((v, i) => <td key={head[i]} className={`${num} text-gray-900`}>{formatMoneyRound(v)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+        {foot && (
+          <tfoot>
+            <tr className="border-t border-gray-300 font-semibold">
+              <th scope="row" className="px-1 py-1.5 text-left sm:px-3">Total</th>
+              {foot.map((v, i) => <td key={head[i]} className={num}>{v == null ? "" : formatMoneyRound(v)}</td>)}
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
+
+const nombres = (ps: IngresoMes[]) => ps.map((m) => formatPeriod(m.period)).join(", ");
+
+/** Declared income of some months against what entered the bank account. */
+function IngresosMeses({ meses }: { meses: IngresoMes[] }) {
+  const ok = meses.filter((m) => m.banco != null && m.declarado != null);
+  const faltan = meses.filter((m) => !ok.includes(m));
+  const declarado = total(ok, (m) => m.declarado!);
+  const banco = total(ok, (m) => m.banco!);
+  const d = declarado - banco;
+  return (
+    <div className="space-y-2">
+      {ok.length > 0 && (
+        <p className="text-sm text-gray-700">
+          La administración declaró {formatMoneyRound(declarado)}. Al banco entraron {formatMoneyRound(banco)}: {formatMoneyRound(Math.abs(d))}{" "}
+          {d >= 0 ? "menos" : "más"} ({pct(Math.abs(d), declarado)}).
+        </p>
+      )}
+      <MonthTable
+        caption="Ingresos declarados e ingresos al banco por mes"
+        head={["Declarado", "Entró al banco", "No pasó por el banco"]}
+        rows={meses.map((m) => ({ mes: m.period, cells: [m.declarado, m.banco, m.banco == null || m.declarado == null ? null : m.declarado - m.banco] }))}
+        foot={ok.length ? [declarado, banco, d] : null}
+      />
+      {faltan.length > 0 && (
+        <p className="text-xs text-gray-500">Nos falta un resumen bancario u otro dato para comparar {nombres(faltan)}: fuera del total.</p>
+      )}
+    </div>
+  );
+}
+
+/** Text with its observation ids ("2026-08-13") as links. */
+function WithObservations({ text }: { text: string }) {
+  return text.split(/(\b\d{4}-\d{2}-\d{2}\b)/).map((s, i) =>
+    i % 2 ? <Link key={i} to={`/observaciones?period=${s.slice(0, 7)}#obs-${s}`} className="font-medium text-primary hover:underline">{s}</Link> : s,
+  );
+}
+
 export default function Balance() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -263,6 +336,25 @@ export default function Balance() {
           </div>
         </div>
       </Card>
+
+      {b.ingresos.length > 0 && (
+        <Card title="Ingresos declarados y banco">
+          {b.secciones.ingresos_mes && (
+            <p className="mb-5 whitespace-pre-line text-sm text-gray-800"><WithObservations text={b.secciones.ingresos_mes} /></p>
+          )}
+          <IngresosMeses meses={b.ingresos} />
+          <p className="mt-3 text-xs text-gray-500">
+            Declarado: todo lo que las liquidaciones informan como cobrado (expensas, cuotas extra, multas y otros), sin intereses ni
+            movimientos internos. Lo que deben las unidades no está incluido.
+          </p>
+          {b.ingresos_en_curso.length > 0 && (
+            <div className="mt-8 border-t border-gray-200 pt-6">
+              <h3 className="mb-4 font-semibold text-gray-900">Ejercicio en curso (todavía sin balance)</h3>
+              <IngresosMeses meses={b.ingresos_en_curso} />
+            </div>
+          )}
+        </Card>
+      )}
 
       <Section title="Ingresos" total={sum(ingresos)} note={b.secciones.ingreso} rows={ingresos} onLine={setLine} />
       <Section title="Egresos (además de los gastos)" total={sum(egresos)} note={b.secciones.egreso} rows={egresos} onLine={setLine} />

@@ -140,6 +140,17 @@ def _balance_sql(balances: list, liquidaciones: dict, line_ids: dict[str, list[i
     return stmts
 
 
+def _ingresos_sql(months: list) -> list[str]:
+    """Monthly totals of ingresos.Month for the Balance page, replaced in full."""
+    stmts = ["DELETE FROM ingresos_meses;"]
+    for r in months:
+        stmts.append(
+            "INSERT INTO ingresos_meses (period, declarado, banco) VALUES "
+            f"({q(r.period)}, {q(r.entra)}, {q(r.banco_entra)});"
+        )
+    return stmts
+
+
 def _preguntas_sql(data, obs_ids: set[str]) -> list[str]:
     """The "Preguntas de los vecinos" page (preguntas.py), replaced in full. Refuses to publish a
     link outside the site or an observation that is not published."""
@@ -202,12 +213,14 @@ def build_sql(
     balance_notes=None,
     preguntas=None,
     salones=None,
+    ingresos=None,
 ) -> str:
     """`review`: human decisions from review.json (verified lines/receipts, link decisions).
     `observations`: the auditor's log; None leaves the published observations as they are.
     `book`: the actas transcription (actas.py); None reads data/work/extract/actas.json.
     `balance_notes`: balance_notes.json; None leaves the published balances as they are.
-    `preguntas`: preguntas.json; None leaves the published questions as they are."""
+    `preguntas`: preguntas.json; None leaves the published questions as they are.
+    `ingresos`: ingresos.load(); None leaves the published months as they are."""
     book = book if book is not None else load_book()
     review = review or ReviewState()
     verified_lines = set(review.lines_verified)
@@ -314,6 +327,8 @@ def build_sql(
     if salones is not None:
         obs_ids = {o.id for o in observations.observations if o.estado != "descartada"} if observations else set()
         stmts += _salones_sql(salones, obs_ids)
+    if ingresos is not None:
+        stmts += _ingresos_sql(ingresos)
     stmts.append((REPO / "db" / "rebuild_fts.sql").read_text())
     return "\n".join(stmts) + "\n"
 
@@ -538,6 +553,10 @@ def publish(local: bool) -> None:
     if not manifests:
         print("Nothing to publish: run `make ingest` first.")
         return
+    # Read before anything is uploaded: an error here must not leave a publish half done.
+    from .ingresos import load as load_ingresos
+
+    ingresos = load_ingresos()
     target = "local" if local else "remote"
     state_path = WORK / f"uploaded-{target}.json"
     state: dict[str, str] = {}
@@ -578,7 +597,8 @@ def publish(local: bool) -> None:
 
     sql_path.write_text(
         build_sql(manifests, sync_cheque_decisions(collect_movements(manifests)[1]), load_observations(),
-                  balance_notes=load_notes(), preguntas=load_preguntas(), salones=load_salones())  # fmt: skip
+                  balance_notes=load_notes(), preguntas=load_preguntas(), salones=load_salones(),
+                  ingresos=ingresos)  # fmt: skip
     )
     wrangler.d1_file(sql_path, local)
 

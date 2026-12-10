@@ -558,7 +558,7 @@ class BalanceNote(BaseModel):
     model_config = ConfigDict(extra="forbid")
     resumen: str = Field(min_length=1, max_length=6000)
     verified: bool = False  # the owner read it and agrees
-    secciones: dict[str, str] = Field(default_factory=dict)  # "ingreso", "egreso", rubro name, "fondo"
+    secciones: dict[str, str] = Field(default_factory=dict)  # "ingreso", "egreso", rubro name, "fondo", "ingresos_mes"
     rows: dict[str, BalanceRowNote] = Field(default_factory=dict)  # balance.BalanceRow.key
 
 
