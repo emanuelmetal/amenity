@@ -186,6 +186,14 @@ def cmd_ejercicio(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ingresos(args: argparse.Namespace) -> int:
+    """Declared income against the bank's credits and what was billed, for one ejercicio."""
+    from .yearclose import income_section
+
+    print("\n".join(income_section(args.desde)))
+    return 0
+
+
 def cmd_salones(args: argparse.Namespace) -> int:
     """The cash books of the Quincho and the SUM: arithmetic, booking papers, photos to transcribe."""
     from .salones import load_salones, report
@@ -267,6 +275,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("ejercicio", help="year-close check: balance + evidence of one ejercicio (Sep–Aug)")
     s.add_argument("--desde", help="first month of the ejercicio, e.g. 2025-09 (default: latest balance)")
     s.set_defaults(fn=cmd_ejercicio)
+
+    s = sub.add_parser("ingresos", help="declared income vs the bank and what was billed, month by month")
+    s.add_argument("--desde", help="first month of the ejercicio, e.g. 2025-09 (default: the latest liquidación's)")
+    s.set_defaults(fn=cmd_ingresos)
 
     s = sub.add_parser("balance-pdf", help="the Balance page as a printable PDF report (data/out/)")
     s.add_argument("--desde", help="first month of the ejercicio, e.g. 2025-09 (default: latest balance with notes)")

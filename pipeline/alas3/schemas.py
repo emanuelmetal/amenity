@@ -345,7 +345,8 @@ class BankStatement(BaseModel):
     hasta: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     saldo_inicial: float
     saldo_final: float
-    creditos: float  # total credited (owners' payments), as one number
+    creditos: float  # total credited, as one number (owners' payments + creditos_propios)
+    creditos_propios: float = 0  # of those, the consorcio's own money: same-holder transfers, plazo fijo
     debitos: float  # total debited, charges included
     page_nos: list[int]
     movements: list[BankMovement]
@@ -557,7 +558,7 @@ class BalanceNote(BaseModel):
     model_config = ConfigDict(extra="forbid")
     resumen: str = Field(min_length=1, max_length=6000)
     verified: bool = False  # the owner read it and agrees
-    secciones: dict[str, str] = Field(default_factory=dict)  # "ingreso", "egreso", rubro name, "fondo"
+    secciones: dict[str, str] = Field(default_factory=dict)  # "ingreso", "egreso", rubro name, "fondo", "ingresos_mes"
     rows: dict[str, BalanceRowNote] = Field(default_factory=dict)  # balance.BalanceRow.key
 
 

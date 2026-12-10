@@ -412,11 +412,19 @@ describe("api", () => {
                 '[{"period":"2026-10","importe":1500}]', 'Agrupa dos conceptos.', '["2026-08-10","nope"]'),
                (8, '2025-09', 'ingreso', NULL, 0, 'EXPENSAS COMUNES', NULL, 1000, 990, '[]', '[]', NULL, '[]');
       INSERT INTO balance_row_lines VALUES (7, 1), (7, 2), (7, 999);
+      INSERT INTO ingresos_meses (period, declarado, banco) VALUES ('2025-08', 1, 1), ('2025-09', 1000, 900), ('2026-11', 1100, NULL);
     `);
     expect((await get("/api/balances")).body).toEqual([expect.objectContaining({ id: "2025-09", verified: 0 })]);
     const b = (await get("/api/balances/2025-09")).body;
     expect(b).toMatchObject({ saldo_final: 200, cierre: [{ concepto: "Total del activo" }], secciones: { Mantenimiento: "Arreglos" } });
     expect(b).not.toHaveProperty("cierre_json");
+    // The balance's months, and the later ones with the latest balance only.
+    expect(b.ingresos).toEqual([{ period: "2025-09", declarado: 1000, banco: 900 }]);
+    expect(b.ingresos_en_curso.map((m: any) => [m.period, m.banco])).toEqual([["2026-11", null]]);
+    raw.exec("INSERT INTO balances (id, desde, hasta, saldo_inicial, saldo_final, total_gastos) VALUES ('2026-09', '2026-09', '2027-08', 0, 0, 0)");
+    expect((await get("/api/balances/2025-09")).body.ingresos_en_curso).toEqual([]);
+    expect((await get("/api/balances/2026-09")).body.ingresos).toHaveLength(1);
+    raw.exec("DELETE FROM balances WHERE id = '2026-09'");
     const [ing, row] = b.rows;
     expect(ing).toMatchObject({ concepto: "EXPENSAS COMUNES", liquidaciones: 990, lines: [], respaldado: 0 });
     // Line 1 has its receipt (no statement uploaded for October), line 2 none; 999 is not published.

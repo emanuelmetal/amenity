@@ -355,6 +355,12 @@ export interface BalanceRow {
   lines: BalanceLine[];
   respaldado: number;
 }
+/** One month's declared income (building totals only, pipeline/alas3/ingresos.py). */
+export interface IngresoMes {
+  period: string;
+  declarado: number | null;
+  banco: number | null;
+}
 export interface BalanceDetail extends BalanceSummary {
   saldo_inicial: number;
   fondo_nombre: string | null;
@@ -364,6 +370,8 @@ export interface BalanceDetail extends BalanceSummary {
   rubros: { rubro: string; total: number }[];
   resumen: string | null;
   secciones: Record<string, string>;
+  ingresos: IngresoMes[];
+  ingresos_en_curso: IngresoMes[];
   rows: BalanceRow[];
 }
 

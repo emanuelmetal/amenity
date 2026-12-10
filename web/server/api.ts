@@ -464,7 +464,7 @@ const parse = (s: unknown, fallback: unknown) => {
 api.get("/balances/:id", async (c) => {
   const id = c.req.param("id");
   if (!/^\d{4}-\d{2}$/.test(id)) return c.json({ error: "not found" }, 404);
-  const [head, rows, lines, obs] = await c.env.DB.batch([
+  const [head, rows, lines, obs, meses, latest] = await c.env.DB.batch([
     c.env.DB.prepare("SELECT * FROM balances WHERE id = ?1").bind(id),
     c.env.DB.prepare(
       `SELECT r.id, r.seccion, r.rubro, r.orden, r.concepto, r.detalle, r.importe, r.liquidaciones, r.origen_json,
@@ -482,6 +482,12 @@ api.get("/balances/:id", async (c) => {
       `SELECT DISTINCT o.id, o.titulo, o.estado FROM balance_rows r, json_each(r.observation_ids_json) j
        JOIN observations o ON o.id = j.value WHERE r.balance_id = ?1`,
     ).bind(id),
+    // Declared income vs the bank, building totals only (ingresos.py).
+    c.env.DB.prepare(
+      `SELECT m.period, m.declarado, m.banco
+       FROM ingresos_meses m JOIN balances b ON b.id = ?1 WHERE m.period >= b.desde ORDER BY m.period`,
+    ).bind(id),
+    c.env.DB.prepare("SELECT MAX(id) AS id FROM balances"),
   ]);
   const b = head.results[0] as Record<string, unknown> | undefined;
   if (!b) return c.json({ error: "not found" }, 404);
@@ -489,11 +495,15 @@ api.get("/balances/:id", async (c) => {
   for (const { row_id, ...l } of lines.results as Record<string, unknown>[]) byRow.set(row_id, [...(byRow.get(row_id) ?? []), l]);
   const obsById = new Map((obs.results as { id: string }[]).map((o) => [o.id, o]));
   const { cierre_json, rubros_json, secciones_json, ...rest } = b;
+  const ingresos = meses.results as { period: string }[];
   return c.json({
     ...rest,
     cierre: parse(cierre_json, []),
     rubros: parse(rubros_json, []),
     secciones: parse(secciones_json, {}),
+    ingresos: ingresos.filter((m) => m.period <= String(b.hasta)),
+    // Months after the latest balance have no balance yet: shown with it.
+    ingresos_en_curso: (latest.results[0] as { id: string }).id === id ? ingresos.filter((m) => m.period > String(b.hasta)) : [],
     rows: (rows.results as Record<string, unknown>[]).map(({ origen_json, meses_json, observation_ids_json, ...r }) => {
       const ls = byRow.get(r.id) ?? [];
       return {
