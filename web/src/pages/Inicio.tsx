@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileCheck2, FileWarning, Landmark, Receipt, Wallet } from "lucide-react";
+import { FileCheck2, FileWarning, Landmark, MessagesSquare, PartyPopper, Receipt, Scale, Wallet } from "lucide-react";
 import { Link } from "react-router";
 import { IncomeVsSpendChart, LiquidacionVsComprobantesChart, SpendByRubroChart, TopVendors } from "../components/charts";
 import { buttonClass, Card, ErrorBox, KpiTile, Loading, PageHeader } from "../components/ui";
@@ -18,7 +18,34 @@ function Delta({ current, previous }: { current: number; previous?: number }) {
   );
 }
 
+const SHORTCUTS = [
+  { to: "/preguntas", label: "Preguntas", icon: MessagesSquare },
+  { to: "/balance", label: "Balance", icon: Scale },
+  { to: "/salones", label: "Salones", icon: PartyPopper },
+];
+
+/** The most used pages, where the side menu is hidden. Shown even while the figures load. */
 export default function Inicio() {
+  return (
+    <>
+      <nav aria-label="Accesos rápidos" className="grid grid-cols-3 gap-2 lg:hidden print:hidden">
+        {SHORTCUTS.map(({ to, label, icon: Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-lg bg-primary px-2 py-3 text-sm font-semibold text-white shadow-xs active:opacity-80"
+          >
+            <Icon size={22} aria-hidden />
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <Resumen />
+    </>
+  );
+}
+
+function Resumen() {
   const monthly = useQuery({ queryKey: ["stats", "monthly"], queryFn: () => api<MonthlyStat[]>("/stats/monthly") });
   const rubros = useQuery({ queryKey: ["stats", "rubros"], queryFn: () => api<RubroStat[]>("/stats/rubros") });
   const vendors = useQuery({ queryKey: ["stats", "proveedores"], queryFn: () => api<VendorStat[]>("/stats/proveedores") });

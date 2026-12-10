@@ -76,8 +76,28 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+// Remembers, on this device only, that the menu was opened once: its button stops blinking.
+const MENU_SEEN = "t3-menu-visto";
+const menuSeen = () => {
+  try {
+    return localStorage.getItem(MENU_SEEN) === "1";
+  } catch {
+    return false;
+  }
+};
+
 export function AppShell() {
   const [open, setOpen] = useState(false);
+  const [hint, setHint] = useState(() => !menuSeen());
+  const openMenu = () => {
+    setOpen(true);
+    setHint(false);
+    try {
+      localStorage.setItem(MENU_SEEN, "1");
+    } catch {
+      // Storage blocked: it blinks again on the next visit.
+    }
+  };
   const [q, setQ] = useState("");
   const navigate = useNavigate();
   const onSearch = (e: FormEvent) => {
@@ -100,8 +120,15 @@ export function AppShell() {
       <div className="min-w-0 flex-1 p-2 print:p-0">
         <div className="min-h-[calc(100vh-1rem)] rounded-lg bg-white shadow print:min-h-0 print:shadow-none">
           <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-2 md:px-8 print:hidden">
-            <Button variant="ghost" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menú">
-              <Menu size={18} />
+            <Button
+              variant={hint ? "primary" : "default"}
+              className={`shrink-0 lg:hidden ${hint ? "motion-safe:animate-[pulse_1.2s_ease-in-out_infinite]" : ""}`}
+              onClick={openMenu}
+              aria-label="Abrir menú"
+              aria-expanded={open}
+            >
+              <Menu size={18} aria-hidden />
+              Menú
             </Button>
             <form onSubmit={onSearch} className="relative max-w-sm flex-1">
               <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-gray-400" />
