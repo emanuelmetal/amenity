@@ -175,7 +175,7 @@ search_fts  -- FTS5 virtual table over page text, articles, acta items, expense 
 
 ## 8. Privacy and governance (check before launch)
 
-- **Ley 25.326 (datos personales):** don't publish the encargado's CUIL, payroll detail or bank data. Don't publish per-unit debts by name or unit without a decision from the comisión/asamblea. (Owner decision 2026-12-15: the "Libro diario" page shows each unit's payments, with unit and P.H. number and no names; confirm the comisión/asamblea agrees before publishing it remotely.) Mask DNIs/CUILs in OCR text.
+- **Ley 25.326 (datos personales):** don't publish the encargado's CUIL, payroll detail or bank data. Don't publish per-unit debts by name or unit without a decision from the comisión/asamblea. (Owner decision 2026-12-15: the "Libro diario" page shows each unit's payments, with unit and P.H. number and no names; publishing it on the real site was approved, as the owner confirmed on 2026-12-15.) Mask DNIs/CUILs in OCR text.
 - **Get the comisión's (ideally the asamblea's) approval** to publish the documents on a private portal, and tell the administrator. Co-owners' right to the building's accounts supports transparency, but where and how the documents are shared should be agreed.
 - Keep the repo **private**, keep `data/` out of git, and back up D1 (`wrangler d1 export`) and R2 monthly.
 - _(Not legal advice. Worth a quick review against the reglamento itself.)_
