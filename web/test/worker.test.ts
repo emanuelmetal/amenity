@@ -76,7 +76,7 @@ describe("access gate", () => {
   it("denies API, files and the SPA without a cookie", async () => {
     for (const p of ["/api/expenses", "/api/files/page/10", "/api/files/doc/1", "/api/tickets", "/api/tickets/100",
                      "/api/stats/monthly", "/api/stats/rubros", "/api/stats/proveedores", "/api/analyses/taxis-encargado", "/api/observations",
-                     "/api/balances", "/api/balances/2025-09", "/api/salones"]) {
+                     "/api/balances", "/api/balances/2025-09", "/api/salones", "/api/diario", "/api/movements"]) {
       const res = await call(p);
       expect(res.status, p).toBe(401);
       expect(await res.text()).not.toContain("IMG10");
@@ -286,6 +286,25 @@ describe("api", () => {
     expect(sin.rows.map((r: any) => r.id).sort()).toEqual([2, 3]);
   });
 
+  it("shows the ledger entries of a gasto without counting them as a payment", async () => {
+    raw.exec(`
+      INSERT INTO bank_movements (id, document_id, page_id, page_ids_json, period_id, fecha, banco, descripcion, importe, kind, items_json)
+        VALUES (500, 3, 30, '[30]', '2026-10', '2026-10-31', 'Banco X', 'OTRO', 7, 'debito', '[]');
+      INSERT INTO diario_meses VALUES ('2026-10', 0, 0);
+      INSERT INTO diario_movimientos (id, period, orden, fecha, codigo, concepto, importe, saldo)
+        VALUES (900, '2026-10', 0, '2026-10-03', '274', 'PINTURA (TEXTO DEL LIBRO)', -600, 0),
+               (901, '2026-10', 1, '2026-10-09', '274', 'PINTURA (TEXTO DEL LIBRO)', -400, 0);
+      INSERT INTO diario_gastos VALUES (1, 901), (1, 900);
+    `);
+    const entries = [{ period: "2026-10", fecha: "2026-10-03", importe: 600 }, { period: "2026-10", fecha: "2026-10-09", importe: 400 }];
+    const { body } = await get("/api/expenses/1");
+    expect(body.diario).toEqual(entries); // date and amount only
+    expect((await get("/api/expenses/2")).body.diario).toEqual([]);
+    const { items } = (await get("/api/analyses/sin-comprobante")).body;
+    expect(items.find((i: any) => i.id === 1)).toMatchObject({ falta_pago: 1, diario: entries }); // still without a payment
+    expect(items.find((i: any) => i.id === 2).diario).toEqual([]);
+  });
+
   it("shows bank payments on an expense and requires receipt and payment once a statement exists", async () => {
     raw.exec(`
       INSERT INTO bank_movements (id, document_id, page_id, page_ids_json, period_id, fecha, banco, descripcion, importe, kind, items_json)
@@ -334,6 +353,41 @@ describe("api", () => {
     const body = (await get("/api/analyses/movimientos-sin-gasto")).body;
     expect(body.items.map((i: any) => [i.id, i.kind])).toEqual([[601, "cheque"]]);
     expect(body.periods.map((x: any) => x.id)).toEqual(["2026-10"]);
+  });
+
+  it("lists every bank movement with its gastos and their receipts", async () => {
+    raw.exec(`
+      INSERT INTO bank_movements (id, document_id, page_id, page_ids_json, period_id, fecha, banco, comprobante, codigo, descripcion, importe, kind, items_json)
+        VALUES (500, 3, 30, '[30]', '2026-10', '2026-10-31', 'Banco X', '77', 'C1', 'Gastos bancarios', 1500, 'gastos',
+                '[{"descripcion":"I.V.A.","importe":1500,"cantidad":3}]'),
+               (501, 3, 31, '[31]', '2026-10', '2026-10-09', 'Banco X', '78', 'C2', 'TRANSF. VARIOS', 1500, 'debito', '[]'),
+               (502, 3, 30, '[30]', '2026-10', '2026-10-07', 'Banco X', '79', 'C2', 'TRANSF. PINTURAS SA', 400, 'debito', '[]'),
+               (503, 3, 30, '[30]', '2026-09', '2026-09-07', 'Banco X', '80', 'C2', 'ANTERIOR', 10, 'debito', '[]');
+      INSERT INTO expense_payment_links VALUES (3, 500, 1, 'verified'), (1, 501, 1, 'verified'), (2, 501, 0.6, 'auto'),
+                                               (1, 502, 1, 'auto'), (3, 502, 0.1, 'rejected'), (2, 503, 0.6, 'auto');
+      INSERT INTO observations (id, period_id, tipo, titulo, detalle, estado, fecha, movement_ids_json)
+        VALUES ('2026-09-01', '2026-09', 'otro', 'Débito sin gasto', 'x', 'abierta', '2026-10-01', '[503]');
+    `);
+    const { body } = await get("/api/movements");
+    expect(body).toMatchObject({ period: "2026-10", meses: ["2026-10", "2026-09"], primera_liquidacion: "2026-10" });
+    const [charges, varios, pinturas] = body.movimientos;
+    expect(body.movimientos.map((m: any) => m.id)).toEqual([500, 501, 502]);
+    expect(charges).toMatchObject({ vinculado: 1, items: [{ descripcion: "I.V.A." }], gastos: [{ id: 3, falta_comprobante: 0, comprobantes: [] }] });
+    // One movement with two gastos, each with its own receipt; gasto 1 was paid by two movements.
+    expect(varios.gastos.map((g: any) => [g.id, g.pagos, g.falta_comprobante, g.comprobantes.map((t: any) => t.id)])).toEqual([
+      [1, 2, 0, [100]], [2, 2, 1, [101]],
+    ]);
+    expect(varios.page_id).toBeNull(); // page 31 is restricted
+    expect(pinturas.gastos.map((g: any) => g.id)).toEqual([1]); // the rejected link is hidden
+    for (const k of ["items_json", "comprobante", "codigo", "document_id", "page_ids_json"]) expect(varios).not.toHaveProperty(k);
+    expect(JSON.stringify(body)).not.toContain("cuit");
+
+    const all = (await get("/api/movements?period=todos")).body;
+    expect(all.period).toBeNull();
+    expect(all.movimientos).toHaveLength(4);
+    // Only a "posible coincidencia": shown, but not counted as having a gasto.
+    expect(all.movimientos[3]).toMatchObject({ id: 503, vinculado: 0, gastos: [{ id: 2 }], observaciones: [{ id: "2026-09-01" }] });
+    expect((await get("/api/movements?period=2026")).status).toBe(400);
   });
 
   it("lists bank movements not linked to any expense", async () => {
@@ -455,6 +509,32 @@ describe("api", () => {
     );
     expect(() => raw.exec(`INSERT INTO salon_movimientos (id, salon_id, orden, folio, fecha, ejercicio, tipo, detalle, saldo)
       VALUES (3, 'sum', 2, 1, '2026-10-03', '2026-09', 'reserva', 'Fulana', 0)`)).toThrow(); // bookings stay anonymous
+  });
+
+  it("shows the ledger by month or by unit, without names", async () => {
+    raw.exec(`
+      INSERT INTO diario_meses VALUES ('2026-09', 0, 100), ('2026-10', 100, 150);
+      INSERT INTO diario_movimientos (id, period, orden, fecha, unidad, ph, periodo_pagado, codigo, concepto, importe, saldo)
+        VALUES (1, '2026-09', 0, '2026-09-01', '2/A', 402, '2026-09', '001', 'EXPENSAS COMUNES', 100, 100),
+               (2, '2026-10', 1, '2026-10-02', NULL, NULL, NULL, '353', 'FOTOCOPIAS', -50, 150),
+               (3, '2026-10', 0, '2026-10-01', '2/A', 402, '2026-10', '001', 'EXPENSAS COMUNES', 100, 200),
+               (4, '2026-09', 1, '2026-09-02', 'C. 1', 1, '2026-09', '001', 'EXPENSAS COMUNES', 0, 100);
+    `);
+    const ids = (b: any) => b.movimientos.map((m: any) => m.id);
+    const latest = (await get("/api/diario")).body;
+    expect([latest.period, ids(latest)]).toEqual(["2026-10", [3, 2]]);
+    expect(latest.unidades).toEqual([{ unidad: "2/A", ph: 402 }, { unidad: "C. 1", ph: 1 }]);
+    expect(latest.meses[0]).toEqual({ period: "2026-10", saldo_inicial: 100, saldo_final: 150 });
+    expect(Object.keys(latest.movimientos[0]).sort()).toEqual(
+      ["codigo", "concepto", "fecha", "id", "importe", "periodo_pagado", "period", "ph", "saldo", "unidad"].sort(),
+    );
+    const unit = (await get("/api/diario?unidad=2%2FA")).body;
+    expect([unit.period, ids(unit)]).toEqual([null, [3, 1]]);
+    expect(ids((await get("/api/diario?unidad=2%2FA&period=2026-09")).body)).toEqual([1]);
+    expect(ids((await get("/api/diario?unidad=x'%20OR%201=1")).body)).toEqual([]);
+    expect((await get("/api/diario?period=x")).status).toBe(400);
+    expect(() => raw.exec(`INSERT INTO diario_movimientos (id, period, orden, fecha, concepto, importe, saldo)
+      VALUES (9, '2026-10', 9, '2026-10-03', 'Unidad: 402 2/A | Fulana', 1, 1)`)).toThrow();
   });
 
   it("filters expenses by exact line ids, ignoring anything that is not a number", async () => {

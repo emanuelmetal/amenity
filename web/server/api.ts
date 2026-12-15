@@ -123,6 +123,13 @@ api.get("/expenses", async (c) => {
   return c.json({ rows: rows.results, count: a.count, total: a.total, fondo_total: a.fondo_total, page, pageSize: PAGE_SIZE });
 });
 
+/** Libro diario entries of a gasto. Date and amount only (no text, unit or P.H. number). They show
+ *  that the administrator recorded it, not that it was paid: never part of coverage.ts. */
+const LEDGER = `SELECT x.expense_line_id, m.period, m.fecha, -m.importe AS importe
+  FROM diario_gastos x JOIN diario_movimientos m ON m.id = x.diario_id`;
+type LedgerRow = { expense_line_id: number; period: string; fecha: string; importe: number };
+const ledgerEntry = ({ period, fecha, importe }: LedgerRow) => ({ period, fecha, importe });
+
 api.get("/expenses/:id", async (c) => {
   const row = await c.env.DB.prepare(
     `SELECT e.id, e.period_id, e.rubro, e.subcategoria, e.concepto, e.detalle, e.proveedor, e.importe, e.fondo,
@@ -167,7 +174,10 @@ api.get("/expenses/:id", async (c) => {
   )
     .bind(c.req.param("id"))
     .all();
-  return c.json({ ...row, tickets, payments, actas });
+  const { results: diario } = await c.env.DB.prepare(`${LEDGER} WHERE x.expense_line_id = ?1 ORDER BY m.fecha, m.orden`)
+    .bind(c.req.param("id"))
+    .all<LedgerRow>();
+  return c.json({ ...row, tickets, payments, actas, diario: diario.map(ledgerEntry) });
 });
 
 // ---- Receipts (comprobantes) -------------------------------------------------
@@ -323,7 +333,11 @@ const ANALYSES = new Map<string, (db: DB) => Promise<unknown>>(Object.entries({
     const { results: periods } = await db.prepare(
       `SELECT period_id AS id FROM (${EVIDENCE_PERIODS}) ORDER BY 1`,
     ).all();
-    return { items: results, periods_with_receipts: periods.map((p) => (p as { id: string }).id) };
+    const { results: ledger } = await db.prepare(`${LEDGER} ORDER BY m.fecha, m.orden`).all<LedgerRow>();
+    const byLine = new Map<number, ReturnType<typeof ledgerEntry>[]>();
+    for (const r of ledger) byLine.set(r.expense_line_id, [...(byLine.get(r.expense_line_id) ?? []), ledgerEntry(r)]);
+    const items = (results as { id: number }[]).map((e) => ({ ...e, diario: byLine.get(e.id) ?? [] }));
+    return { items, periods_with_receipts: periods.map((p) => (p as { id: string }).id) };
   },
   // Bank debits not linked to any expense line (yet): transfers between the consortium's own
   // accounts, payments the matcher could not pair, and the month's grouped bank charges.
@@ -352,6 +366,74 @@ api.get("/analyses/:slug", async (c) => {
   const fn = ANALYSES.get(c.req.param("slug"));
   if (!fn) return c.json({ error: "not_found" }, 404);
   return c.json(await fn(c.env.DB));
+});
+
+// ---- Movimientos: every bank debit with the gasto it paid and that gasto's receipts ---------
+// One month (the latest by default) or `period=todos`. Only money that left the account:
+// credits are never stored one by one.
+
+api.get("/movements", async (c) => {
+  const asked = c.req.query("period") ?? "";
+  if (asked && asked !== "todos" && !/^\d{4}-\d{2}$/.test(asked)) return c.json({ error: "bad period" }, 400);
+  const [months, first] = await c.env.DB.batch([
+    c.env.DB.prepare("SELECT DISTINCT period_id AS id FROM bank_movements ORDER BY 1 DESC"),
+    c.env.DB.prepare("SELECT MIN(id) AS id FROM periods"),
+  ]);
+  const meses = (months.results as { id: string }[]).map((m) => m.id);
+  const month = asked === "todos" ? "" : asked || (meses[0] ?? "");
+  const IN_MONTH = "(?1 = '' OR b.period_id = ?1)";
+  const [movements, lines, tickets, obs] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `SELECT b.id, b.period_id, b.fecha, b.banco, b.descripcion, b.importe, b.kind, b.items_json,
+              b.cheque_numero, b.cheque_fecha_pago, ${PUBLIC_PAGE("b.page_id")} AS page_id,
+              EXISTS (SELECT 1 FROM expense_payment_links l WHERE l.movement_id = b.id AND ${COVERED}) AS vinculado
+       FROM bank_movements b WHERE ${IN_MONTH} ORDER BY b.fecha DESC, b.importe DESC, b.id`,
+    ).bind(month),
+    c.env.DB.prepare(
+      `SELECT x.movement_id, e.id, e.period_id, e.rubro, e.concepto, e.detalle, e.importe, x.score, x.status,
+              (SELECT COUNT(*) FROM expense_payment_links l WHERE l.expense_line_id = e.id AND l.status != 'rejected') AS pagos,
+              ${LACKS_RECEIPT("e")} AS falta_comprobante
+       FROM bank_movements b JOIN expense_payment_links x ON x.movement_id = b.id JOIN expense_lines e ON e.id = x.expense_line_id
+       WHERE x.status != 'rejected' AND ${IN_MONTH} ORDER BY e.importe DESC, e.id`,
+    ).bind(month),
+    c.env.DB.prepare(
+      `SELECT DISTINCT r.expense_line_id, t.id, t.kind, t.letra, t.fecha, t.proveedor, t.total, r.score, r.status
+       FROM bank_movements b JOIN expense_payment_links x ON x.movement_id = b.id AND x.status != 'rejected'
+       JOIN expense_ticket_links r ON r.expense_line_id = x.expense_line_id AND r.status != 'rejected'
+       JOIN tickets t ON t.id = r.ticket_id
+       WHERE ${IN_MONTH} ORDER BY t.total DESC, t.id`,
+    ).bind(month),
+    c.env.DB.prepare(
+      `SELECT b.id AS movement_id, o.id, o.titulo
+       FROM observations o, json_each(o.movement_ids_json) j JOIN bank_movements b ON b.id = j.value
+       WHERE ${IN_MONTH} ORDER BY o.id`,
+    ).bind(month),
+  ]);
+  type Row = Record<string, unknown>;
+  const group = (rows: unknown[], key: string) => {
+    const m = new Map<unknown, Row[]>();
+    for (const r of rows as Row[]) {
+      const { [key]: k, ...rest } = r;
+      const list = m.get(k);
+      if (list) list.push(rest);
+      else m.set(k, [rest]);
+    }
+    return m;
+  };
+  const ticketsOf = group(tickets.results, "expense_line_id");
+  const linesOf = group(lines.results, "movement_id");
+  const obsOf = group(obs.results, "movement_id");
+  return c.json({
+    period: month || null,
+    meses,
+    primera_liquidacion: (first.results[0] as { id: string | null } | undefined)?.id ?? null,
+    movimientos: (movements.results as Row[]).map(({ items_json, ...m }) => ({
+      ...m,
+      items: JSON.parse((items_json as string) || "[]"),
+      gastos: (linesOf.get(m.id) ?? []).map((e) => ({ ...e, comprobantes: ticketsOf.get(e.id) ?? [] })),
+      observaciones: obsOf.get(m.id) ?? [],
+    })),
+  });
 });
 
 // ---- Auditor's observations about the administration (pipeline/alas3/observations.py) ----
@@ -410,7 +492,7 @@ api.get("/observations", async (c) => {
 
 // Question links point inside the site only; anything else is dropped (defense in depth: the
 // pipeline already refuses them).
-const SITE_ROUTE = /^\/(gastos|comprobantes|balance|observaciones|actas|reglamento|paginas\/|asamblea|preguntas|buscar|salones)/;
+const SITE_ROUTE = /^\/(gastos|comprobantes|balance|observaciones|actas|reglamento|paginas\/|asamblea|preguntas|buscar|salones|diario|movimientos)/;
 
 api.get("/preguntas", async (c) => {
   const [preguntas, obs] = await c.env.DB.batch([
@@ -545,6 +627,29 @@ api.get("/salones", async (c) => {
       movimientos: of(movimientos.results, s.id),
     })),
   );
+});
+
+// ---- Libro diario: the administrator's ledger (db/migrations/0019_diario.sql) ----------------
+// Unit and P.H. number, never a name. One month (the latest by default), or every month of a unit.
+
+api.get("/diario", async (c) => {
+  const period = c.req.query("period") ?? "";
+  const unidad = c.req.query("unidad") ?? "";
+  if (period && !/^\d{4}-\d{2}$/.test(period)) return c.json({ error: "bad period" }, 400);
+  if (unidad.length > 10) return c.json({ error: "bad unidad" }, 400);
+  const [meses, unidades] = await c.env.DB.batch([
+    c.env.DB.prepare("SELECT period, saldo_inicial, saldo_final FROM diario_meses ORDER BY period DESC"),
+    // Apartments by P.H. number; what is not an apartment ("C. 209") last.
+    c.env.DB.prepare(
+      "SELECT DISTINCT unidad, ph FROM diario_movimientos WHERE unidad IS NOT NULL ORDER BY instr(unidad, '/') = 0, ph",
+    ),
+  ]);
+  const month = period || (unidad ? "" : ((meses.results[0] as { period: string } | undefined)?.period ?? ""));
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, period, fecha, unidad, ph, periodo_pagado, codigo, concepto, importe, saldo FROM diario_movimientos
+     WHERE (?1 = '' OR period = ?1) AND (?2 = '' OR unidad = ?2) ORDER BY period DESC, orden`,
+  ).bind(month, unidad).all();
+  return c.json({ period: month || null, meses: meses.results, unidades: unidades.results, movimientos: results });
 });
 
 api.get("/reglamento", async (c) => {

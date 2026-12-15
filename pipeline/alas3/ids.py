@@ -98,3 +98,8 @@ def obra_id(obra) -> int:
 def salon_asiento_id(salon: str, folio: int, pos: int) -> int:
     """A line of a salon's cash book: book + page + position (amounts may be re-read)."""
     return stable_id("salon", salon, folio, pos)
+
+
+def diario_row_id(period: str, pos: int, r) -> int:
+    """A row of the Libro diario: month + position + content."""
+    return stable_id("diario", period, pos, r.fecha, r.unidad, r.codigo, f"{r.importe:.2f}")

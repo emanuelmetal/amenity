@@ -19,7 +19,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import wrangler
+from . import config, wrangler
 from .actas import load_book
 from .classify import classify_text
 from .config import OUT, PHASE_KINDS, REPO, WORK, ejercicio
@@ -205,6 +205,33 @@ def _salones_sql(data, obs_ids: set[str]) -> list[str]:
     return stmts
 
 
+def _diario_sql(diarios: list, lines: list | None = None) -> list[str]:
+    """The "Libro diario" page (diario.py), replaced in full: unit and P.H. number, never a name.
+    `lines` (match.LineRef): the published gastos, linked to their entries."""
+    from .diario import match_lines
+    from .ids import diario_row_id
+
+    stmts = ["DELETE FROM diario_gastos;", "DELETE FROM diario_movimientos;", "DELETE FROM diario_meses;"]
+    for d in diarios:
+        stmts.append(
+            "INSERT INTO diario_meses (period, saldo_inicial, saldo_final) VALUES "
+            f"({q(d.period)}, {q(d.saldo_inicial)}, {q(d.saldo_final)});"
+        )
+        for i, r in enumerate(d.rows):
+            stmts.append(
+                "INSERT INTO diario_movimientos (id, period, orden, fecha, unidad, ph, periodo_pagado, codigo, concepto, "
+                f"importe, saldo) VALUES ({diario_row_id(d.period, i, r)}, {q(d.period)}, {i}, {q(r.fecha)}, {q(r.unidad)}, "
+                f"{q(r.ph)}, {q(r.periodo)}, {q(r.codigo)}, {qr(r.concepto)}, {q(r.importe)}, {q(r.saldo)});"
+            )
+    period = {ln.id: ln.period for ln in lines or []}
+    for lid, rows in match_lines(diarios, lines or []).items():
+        stmts += [
+            f"INSERT INTO diario_gastos (expense_line_id, diario_id) VALUES ({lid}, {diario_row_id(period[lid], i, r)});"
+            for i, r in rows
+        ]
+    return stmts
+
+
 def build_sql(
     manifests: list[DocumentManifest],
     review: ReviewState | None = None,
@@ -214,13 +241,15 @@ def build_sql(
     preguntas=None,
     salones=None,
     ingresos=None,
+    diarios=None,
 ) -> str:
     """`review`: human decisions from review.json (verified lines/receipts, link decisions).
     `observations`: the auditor's log; None leaves the published observations as they are.
     `book`: the actas transcription (actas.py); None reads data/work/extract/actas.json.
     `balance_notes`: balance_notes.json; None leaves the published balances as they are.
     `preguntas`: preguntas.json; None leaves the published questions as they are.
-    `ingresos`: ingresos.load(); None leaves the published months as they are."""
+    `ingresos`: ingresos.load(); None leaves the published months as they are.
+    `diarios`: the usable months of diario.load_diarios(); None leaves the published ledger as it is."""
     book = book if book is not None else load_book()
     review = review or ReviewState()
     verified_lines = set(review.lines_verified)
@@ -302,7 +331,7 @@ def build_sql(
                 f"DELETE FROM reglamento_articles WHERE document_id = {m.id} "
                 f"AND id NOT IN ({','.join(map(str, aids)) or 'NULL'});"
             )
-    stmts += _receipts_sql(publishable(manifests), review)
+    stmts += _receipts_sql(publishable(manifests), review, diarios)
     stmts += _actas_sql(publishable(manifests), review, published_lines, book)
 
     # Sweep: anything published before that is not in the current set goes away.
@@ -329,6 +358,8 @@ def build_sql(
         stmts += _salones_sql(salones, obs_ids)
     if ingresos is not None:
         stmts += _ingresos_sql(ingresos)
+    if diarios is not None:
+        stmts += _diario_sql(diarios, collect(publishable(manifests))[0])
     stmts.append((REPO / "db" / "rebuild_fts.sql").read_text())
     return "\n".join(stmts) + "\n"
 
@@ -405,7 +436,7 @@ def _obras_sql(book: ActaBook, lines: set[int], actas: dict[str, int]) -> list[s
     return stmts
 
 
-def _receipts_sql(manifests: list[DocumentManifest], review: ReviewState) -> list[str]:
+def _receipts_sql(manifests: list[DocumentManifest], review: ReviewState, diarios: list | None = None) -> list[str]:
     """Receipts (tickets + items), expense<->receipt links and tags."""
     stmts: list[str] = []
     all_ids: list[int] = []
@@ -486,7 +517,7 @@ def _receipts_sql(manifests: list[DocumentManifest], review: ReviewState) -> lis
             f"INSERT INTO expense_ticket_links VALUES ({ln.line_id}, {ln.ticket_id}, {ln.score}, {q(status)});"
         )
 
-    stmts += _bank_sql(manifests, lines, review)
+    stmts += _bank_sql(manifests, lines, review, diarios)
 
     # Tags (taxonomy.yaml) on lines and receipts.
     stmts.append("DELETE FROM entity_tags;")
@@ -507,9 +538,12 @@ def _receipts_sql(manifests: list[DocumentManifest], review: ReviewState) -> lis
     return stmts
 
 
-def _bank_sql(manifests: list[DocumentManifest], lines: list, review: ReviewState) -> list[str]:
+def _bank_sql(
+    manifests: list[DocumentManifest], lines: list, review: ReviewState, diarios: list | None = None
+) -> list[str]:
     """Payment evidence (bank debits, cheques not cleared yet) and its links to expense lines,
     rebuilt on every publish."""
+    from .diario import match_lines, parts_of
     from .payments import collect_payments
 
     stmts = ["DELETE FROM expense_payment_links;", "DELETE FROM bank_movements;"]
@@ -536,7 +570,8 @@ def _bank_sql(manifests: list[DocumentManifest], lines: list, review: ReviewStat
             f"{q(c.numero if c else None)}, {q(c.fecha_pago if c else None)});"
         )
     movements, _ = collect_movements(manifests)
-    for ln in match_payments(lines, [mv for mv in movements if mv.id in published], review):
+    ledger = parts_of(match_lines(diarios or [], lines))
+    for ln in match_payments(lines, [mv for mv in movements if mv.id in published], review, ledger):
         status = "verified" if ln.status == "verified" else "auto"
         stmts.append(
             f"INSERT INTO expense_payment_links VALUES ({ln.line_id}, {ln.ticket_id}, {ln.score}, {q(status)});"
@@ -554,9 +589,20 @@ def publish(local: bool) -> None:
         print("Nothing to publish: run `make ingest` first.")
         return
     # Read before anything is uploaded: an error here must not leave a publish half done.
+    from .diario import load_diarios
     from .ingresos import load as load_ingresos
 
+    libro = load_diarios()
+    if libro.diarios and not local and not config.DIARIO_REMOTE:
+        raise SystemExit(
+            "Nothing published: the Libro diario (payments by unit) is not approved for the real site yet. "
+            "When the owner confirms the comisión/asamblea agrees, set config.DIARIO_REMOTE = True."
+        )
     ingresos = load_ingresos()
+    for problem in libro.problems:
+        print(f"  ! Libro diario, not published: {problem}")
+    if not libro.diarios:
+        print("  ! Libro diario: no usable month; what is already published stays as it is")
     target = "local" if local else "remote"
     state_path = WORK / f"uploaded-{target}.json"
     state: dict[str, str] = {}
@@ -598,7 +644,7 @@ def publish(local: bool) -> None:
     sql_path.write_text(
         build_sql(manifests, sync_cheque_decisions(collect_movements(manifests)[1]), load_observations(),
                   balance_notes=load_notes(), preguntas=load_preguntas(), salones=load_salones(),
-                  ingresos=ingresos)  # fmt: skip
+                  ingresos=ingresos, diarios=libro.diarios or None)  # fmt: skip
     )
     wrangler.d1_file(sql_path, local)
 

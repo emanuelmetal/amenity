@@ -3,8 +3,9 @@ import { ChevronRight, ThumbsUp } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { CommentForm, CommentItem, useMe } from "../components/Comments";
+import { LedgerNote } from "../components/LedgerNote";
 import { Button, Card, Empty, ErrorBox, Loading, PageHeader, StatusTag, useScrollToHash } from "../components/ui";
-import { api, send, type Comment } from "../lib/api";
+import { api, send, type Comment, type LedgerEntry } from "../lib/api";
 import { formatDate, formatMoney, formatPeriod } from "../lib/format";
 
 
@@ -144,7 +145,7 @@ function Respuesta({ p }: { p: Pregunta }) {
 
 interface TaxiItem { id: number; fecha: string | null; hora: string | null; period_id: string; proveedor: string | null; descripcion: string | null; total: number; verified: number }
 interface RubroYear { anio: string; rubro: string; total: number; meses: number }
-interface MissingLine { id: number; period_id: string; rubro: string; concepto: string; detalle: string | null; importe: number; falta_comprobante: number; falta_pago: number }
+interface MissingLine { diario: LedgerEntry[]; id: number; period_id: string; rubro: string; concepto: string; detalle: string | null; importe: number; falta_comprobante: number; falta_pago: number }
 interface BankItem { descripcion: string; importe: number; cantidad: number }
 interface UnlinkedMovement { id: number; period_id: string; fecha: string; banco: string | null; descripcion: string; importe: number; kind: "debito" | "gastos" | "cheque"; cheque_numero: string | null; cheque_fecha_pago: string | null; page_id: number | null; items: BankItem[] }
 interface MovementMonth { id: string; total: number; vinculado: number }
@@ -250,6 +251,10 @@ function SinComprobante() {
         necesita las dos cosas: el comprobante de lo que se compró y el pago en el resumen bancario (cuando hay resumen de ese mes).
         Sueldos, cargas sociales y comisiones bancarias no suelen tener comprobante en el legajo.
       </p>
+      <p className="px-6 text-sm">
+        Si falta el pago bancario, mostramos dónde está el gasto en el Libro diario. Esto indica que la administración lo registró. No prueba
+        el pago.
+      </p>
       {items.length ? (
         <table className="w-full text-sm">
           <thead className="bg-gray-50"><tr><th className={th}>Período</th><th className={th}>Concepto</th><th className={th}>Falta</th><th className={thR}>Importe</th></tr></thead>
@@ -260,6 +265,7 @@ function SinComprobante() {
                 <td className={td}>
                   <Link className="font-medium text-gray-900 hover:text-primary" to={`/gastos?period=${l.period_id}&q=${encodeURIComponent(l.concepto)}`}>{l.concepto}</Link>
                   <span className="block text-xs">{l.rubro}{l.detalle ? ` · ${l.detalle}` : ""}</span>
+                  {l.falta_pago ? <span className="block text-xs"><LedgerNote entries={l.diario} /></span> : null}
                 </td>
                 <td className={td}>
                   <span className="flex flex-col items-start gap-1">
@@ -292,7 +298,8 @@ function MovimientosSinGasto() {
     <div className="space-y-6">
       <p className="px-6 text-sm">
         Transferencias a otra cuenta del consorcio, pagos que no coinciden con ninguna línea y comisiones e impuestos del banco
-        (el impuesto a los débitos y créditos, Ley 25.413, se cobra sobre cada movimiento) se listan acá hasta que se vinculan.
+        (el impuesto a los débitos y créditos, Ley 25.413, se cobra sobre cada movimiento) se listan acá hasta que se vinculan.{" "}
+        <Link className="text-primary hover:underline" to="/movimientos?mes=todos">Ver todos los movimientos con su gasto</Link>
       </p>
       <table className="w-full text-sm">
         <thead className="bg-gray-50">

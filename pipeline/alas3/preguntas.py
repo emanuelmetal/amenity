@@ -25,7 +25,8 @@ def preguntas_file() -> Path:
 # Site routes a link may point at (web/src/main.tsx).
 ROUTES = (
     "/gastos", "/comprobantes", "/balance", "/observaciones", "/actas", "/reglamento",
-    "/paginas/", "/asamblea", "/preguntas", "/buscar", "/salones",
+    "/paginas/", "/asamblea", "/preguntas", "/buscar", "/salones", "/diario",
+    "/movimientos",
 )  # fmt: skip
 MAX_WORDS = 25  # ASD-STE100 rule 5.1: descriptive sentences, 25 words at most
 STE_TARGET = 0.9  # share of sentences within MAX_WORDS

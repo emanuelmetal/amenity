@@ -68,7 +68,10 @@ export default function ComoFunciona() {
           <ul className="list-disc space-y-1 pl-5">
             <li>El sitio no aparece en buscadores y los archivos solo se descargan con una sesión válida.</li>
             <li>No se publican los recibos de sueldo del encargado ni datos bancarios; los CUIL, DNI y CBU se ocultan en el texto.</li>
-            <li>No se publican deudas por unidad salvo decisión de la comisión o la asamblea.</li>
+            <li>
+              El Libro diario muestra los pagos de cada unidad, con su número de P.H. y sin nombres de propietarios. Incluye multas y recargos. No
+              publicamos una lista de deudas por unidad.
+            </li>
             <li>No guardamos tu nombre, correo ni teléfono.</li>
           </ul>
         </Card>

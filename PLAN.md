@@ -158,7 +158,7 @@ search_fts  -- FTS5 virtual table over page text, articles, acta items, expense 
 
 1. **Inicio (dashboard):** monthly spend trend, breakdown by rubro, top vendors, % of spend with a linked ticket, latest acta decisions.
 2. **Gastos (explorer):** filterable table (period, rubro, tag, vendor, amount range, free text). Each line opens a side panel with the linked tickets, the page image (zoomable) and a "ver PDF original" link at the right page.
-3. **Comprobantes:** ticket gallery, filterable; unlinked tickets highlighted.
+3. **Comprobantes:** ticket gallery, filterable; unlinked tickets highlighted. **Movimientos** (`/movimientos`, 2026-12-15): each bank debit with the gasto it paid and the receipt behind it, by month; filters "sin gasto" and "falta comprobante". A gasto without bank payment shows its Libro diario entry (recorded, not proof of payment).
 4. **Preguntas frecuentes / análisis:** saved queries that answer the common BI questions, e.g. *"Taxis reintegrados al encargado"* (count, total and list by month), *"Gasto por rubro año a año"*, *"Gastos sin comprobante"*.
 5. **Reglamento:** table of contents, article text, search within it, and "ver original" for each article.
 6. **Actas:** timeline, decisions and tasks, and links to the related expenses.
@@ -175,7 +175,7 @@ search_fts  -- FTS5 virtual table over page text, articles, acta items, expense 
 
 ## 8. Privacy and governance (check before launch)
 
-- **Ley 25.326 (datos personales):** don't publish the encargado's CUIL, payroll detail or bank data. Don't publish per-unit debts by name or unit without a decision from the comisión/asamblea. Mask DNIs/CUILs in OCR text.
+- **Ley 25.326 (datos personales):** don't publish the encargado's CUIL, payroll detail or bank data. Don't publish per-unit debts by name or unit without a decision from the comisión/asamblea. (Owner decision 2026-12-15: the "Libro diario" page shows each unit's payments, with unit and P.H. number and no names; confirm the comisión/asamblea agrees before publishing it remotely.) Mask DNIs/CUILs in OCR text.
 - **Get the comisión's (ideally the asamblea's) approval** to publish the documents on a private portal, and tell the administrator. Co-owners' right to the building's accounts supports transparency, but where and how the documents are shared should be agreed.
 - Keep the repo **private**, keep `data/` out of git, and back up D1 (`wrangler d1 export`) and R2 monthly.
 - _(Not legal advice. Worth a quick review against the reglamento itself.)_

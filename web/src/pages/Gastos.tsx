@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Landmark, Paperclip } fr
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Comments } from "../components/Comments";
+import { LedgerNote } from "../components/LedgerNote";
 import { PageViewer } from "../components/PageViewer";
 import { kindLabel, LinkTag } from "../components/ReceiptDetail";
 import { Button, Card, Empty, ErrorBox, Input, Loading, MultiSelect, PageHeader, SidePanel, StatusTag } from "../components/ui";
@@ -126,6 +127,12 @@ export function ExpensePanel({ id, onClose }: { id: number | null; onClose: () =
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+          {e.diario.length > 0 && !e.payments.length && (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-gray-900">Sin pago bancario vinculado</h3>
+              <p className="text-sm"><LedgerNote entries={e.diario} />. Esto no prueba el pago.</p>
             </div>
           )}
           {e.actas.length > 0 && (
