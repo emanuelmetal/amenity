@@ -33,8 +33,17 @@ import pymupdf
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from . import bank, ocr, qr, redact
-from .config import INBOX, KIND_MAP, MIN_TEXT_CHARS, PHASE_KINDS, RENDER_DPI, WEBP_QUALITY, WORK
-from .schemas import DocumentManifest, PageRecord
+from .config import (
+    INBOX,
+    KIND_MAP,
+    MIN_TEXT_CHARS,
+    OCR_REGLAMENTOS,
+    PHASE_KINDS,
+    RENDER_DPI,
+    WEBP_QUALITY,
+    WORK,
+)
+from .schemas import DocumentManifest, PageRecord, Reglamento
 
 REGISTRY = WORK / "registry.json"
 OVERRIDES = WORK / "restrict.json"
@@ -194,7 +203,7 @@ def build_public_pdf(src: Path, dest: Path, plans: list[tuple[PageRecord, list[p
                 page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS)
         doc.set_metadata({})
         doc.del_xml_metadata()
-        doc.save(dest, garbage=4, deflate=True)
+        doc.save(dest, garbage=4, deflate=True, no_new_id=True)  # same content, same hash: no re-upload
 
 
 def ingest_file(path: Path, kind: str, force: bool = False) -> DocumentManifest:
@@ -363,6 +372,13 @@ def ingest_file(path: Path, kind: str, force: bool = False) -> DocumentManifest:
                     # to black out (the QR or number included).
                     reason = None
 
+            if (
+                kind == "reglamento"
+                and (i in scanned or mixed)
+                and manifest.work_dir_name not in OCR_REGLAMENTOS
+            ):
+                reason = reason or "untranscribed"  # never published from OCR alone
+
             unredacted = page_no in ov.full and page_no not in ov.restrict
             if page_no in ov.restrict:
                 reason = "manual"
@@ -421,6 +437,15 @@ def inbox_files() -> list[tuple[Path, str]]:
     return found
 
 
+def _reglamento_folios(sha: str) -> dict:
+    """The page transcriptions of a scanned reglamento, if it has them (schemas.Reglamento.folios)."""
+    f = WORK / "extract" / f"{sha[:16]}.json"
+    try:
+        return Reglamento.model_validate_json(f.read_text()).folios if f.exists() else {}
+    except ValidationError as e:  # fails loudly: the scan would otherwise be published from OCR
+        raise SystemExit(f"{f}: invalid transcription:\n{e}") from e
+
+
 def ingest_all(force: bool = False) -> list[DocumentManifest]:
     manifests = []
     files = inbox_files()
@@ -443,7 +468,13 @@ def ingest_all(force: bool = False) -> list[DocumentManifest]:
             print(f"  {kind:12} {path.name}: {m.title}" + (f", {todo} pages private" if todo else ""))
             manifests.append(m)
             continue
-        m = ingest_file(path, kind, force=force)
+        folios = _reglamento_folios(sha) if kind == "reglamento" else {}
+        if folios:
+            from .actas import ingest_scan
+
+            m = ingest_scan(path, kind, folios, _title(kind, None, path))
+        else:
+            m = ingest_file(path, kind, force=force)
         reasons: dict[str, int] = {}
         for p in m.pages:
             if p.restricted_reason:

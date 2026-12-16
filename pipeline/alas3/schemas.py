@@ -95,16 +95,23 @@ class Liquidacion(BaseModel):
 
 
 class ReglamentoArticle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     numero: str
     orden: int
     titulo: str | None = None
     texto: str
     page_nos: list[int]
     verified: bool = False
+    vigente: bool = True  # False: replaced by a later reform, still shown (comments point at it)
+    nota: str | None = None  # shown above the text: what replaced it
 
 
 class Reglamento(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a misspelled `folios` must fail, not be ignored
     articles: list[ReglamentoArticle]
+    # Scanned reglamento transcribed by Claude Code: page number -> its text and blackouts.
+    # With `folios`, the PDF is ingested like a scanned acta (actas.ingest_pdf), without OCR.
+    folios: dict[int, ActaFolio] = Field(default_factory=dict)
 
 
 class TicketItem(BaseModel):

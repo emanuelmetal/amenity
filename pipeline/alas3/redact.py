@@ -35,7 +35,7 @@ _CUIT_LABELED = re.compile(
 )
 # DNI after a label (dotted, spaced or plain), or in dotted form NN.NNN.NNN.
 _DNI_LABELED = re.compile(
-    # A CUIT/CUIL label followed by only 7-8 digits is a DNI ("C.U.I.T.: 16408564").
+    # A CUIT/CUIL label followed by only 7-8 digits is a DNI ("C.U.I.T.: 12345678").
     r"(?i)\b(D\.?\s?N\.?\s?[Il1|]\.?|D\.?\s?U\.?|M\.?\s?I\.?|documento(?:\s+nacional\s+de\s+identidad)?|doc\.|L\.?\s?E\.?|L\.?\s?C\.?"
     r"|C\.?\s?U\.?\s?I\.?\s?[TL]\.?)"
     r"(\s*(?:n[°ºo.]*\s*:?|nro\.?\s*:?|:)?\s*)(\d{1,2}[. ]?\d{3}[. ]?\d{3})\b"
@@ -43,6 +43,8 @@ _DNI_LABELED = re.compile(
 # Insurers write a DNI as "D" + zero padding: "D0000012345678".
 _DNI_PADDED = re.compile(r"\bD0{2,}(\d{7,8})\b")
 _DNI_DOTTED = re.compile(r"(?<![\d.,$])(?<!\$ )\d{1,2}\.\d{3}\.\d{3}(?![\d.,])")
+# A taxpayer line: "12345678 - APELLIDO, NOMBRE" (provincial tax slips).
+_DNI_NAMED = re.compile(r"(?<![\d.,/-])(\d{7,8})(?=\s+-\s+[A-ZÁÉÍÓÚÑ]{2,}[A-ZÁÉÍÓÚÑ' ]*,\s*[A-ZÁÉÍÓÚÑ]{2,})")
 # A long digit run that starts with a person CUIT: the human-readable line under the
 # barcode of older AFIP invoices (CUIT + type + point of sale + CAE + due date).
 _CUIT_PREFIXED_RUN = re.compile(r"(?<!\d)2[0347]\d{18,}(?!\d)")
@@ -119,9 +121,18 @@ def _mask_cuit(m: re.Match[str]) -> str:
     return MASK if m.group(1) in PERSON_CUIT_PREFIXES else m.group(0)
 
 
+def _dni_values(text: str) -> set[str]:
+    """Numbers the text itself identifies as a person's DNI. The same number is often printed again
+    without a label ("Ing. Brutos: 12345678", or under a column header): it is masked there too."""
+    return {m.group(3) for m in _DNI_LABELED.finditer(text)} | {
+        m.group(1) for m in _DNI_NAMED.finditer(text)
+    }
+
+
 def redact_text(text: str | None) -> str | None:
     if not text:
         return text
+    dnis = _dni_values(text)
     text = _CUIT_LABELED.sub(
         lambda m: (
             m.group(0)
@@ -134,6 +145,8 @@ def redact_text(text: str | None) -> str | None:
     text = _CBU.sub(MASK, text)
     text = _CUIT.sub(_mask_cuit, text)
     text = _DNI_LABELED.sub(lambda m: f"{m.group(1)}{m.group(2)}{MASK}", text)
+    for dni in dnis:
+        text = re.sub(rf"(?<!\d){re.escape(dni)}(?!\d)", MASK, text)
     text = _DNI_PADDED.sub(MASK, text)
     # Dotted 7–8 digit numbers look like DNIs; amounts carry decimals/$ and are excluded by the lookarounds.
     text = _DNI_DOTTED.sub(MASK, text)
@@ -150,7 +163,7 @@ def sensitive_strings(text: str) -> list[str]:
     found += _cuit_runs(text)
     found += [m.group(0) for m in _CBU.finditer(text)]
     found += [m.group(0) for m in _CUIT.finditer(text) if m.group(1) in PERSON_CUIT_PREFIXES]
-    found += [m.group(3) for m in _DNI_LABELED.finditer(text)]
+    found += _dni_values(text)
     found += [m.group(0) for m in _DNI_PADDED.finditer(text)]
     found += [m.group(0) for m in _DNI_DOTTED.finditer(text)]
     return sorted(set(found), key=len, reverse=True)

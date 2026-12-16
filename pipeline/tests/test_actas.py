@@ -238,3 +238,64 @@ def test_article_ids_are_stable_across_publishes():
     arts = [ReglamentoArticle(numero=n, orden=i, texto="t", page_nos=[1]) for i, n in enumerate(["1", "2", "3"], 1)]
     ids = article_ids("0123456789abcdef", arts)
     assert article_ids("0123456789abcdef", arts[1:]) == ids[1:]  # dropping one keeps the others
+
+
+def test_scanned_reglamento_published_from_its_transcription(data_dir):
+    import pymupdf
+
+    from alas3 import extract, ingest, publish
+
+    pdf = data_dir / "inbox/reglamento/Reglamento 1999.pdf"
+    doc = pymupdf.open()
+    for _ in range(2):
+        page = doc.new_page()
+        pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 200, 280), False)
+        pix.set_rect(pix.irect, (255, 255, 255))
+        page.insert_image(page.rect, pixmap=pix)
+    doc.save(pdf)
+    sha16 = ingest.sha256_file(pdf)[:16]
+    f = data_dir / "work/extract" / f"{sha16}.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    box = {"x0": 0.1, "y0": 0.1, "x1": 0.5, "y1": 0.2, "motivo": "DNI"}
+    art = {"orden": 1, "texto": "Fondo de reserva", "page_nos": [1]}
+    f.write_text(json.dumps({
+        "articles": [{**art, "numero": "17"}, {**art, "numero": "18", "orden": 2, "vigente": False, "nota": "Reemplazado"}],
+        "folios": {"1": {"texto": "Art. 17: Fondo. DNI 12.345.678", "checked": [box]}},
+    }))
+    [m] = ingest.ingest_all()
+    p1, p2 = m.pages
+    assert m.kind == "reglamento" and m.title == "Reglamento 1999"
+    assert not p1.restricted and "12.345.678" not in p1.text and p2.restricted_reason == "untranscribed"
+    with pymupdf.open(ingest.doc_dir(m) / "public.pdf") as d:
+        r = d[0].rect
+        assert d[0].get_pixmap(dpi=72).pixel(int(r.width * 0.3), int(r.height * 0.15)) == (0, 0, 0)
+        assert not d[1].get_images()
+    extract.extract_document(m)
+    db = migrated_db()
+    db.executescript(publish.build_sql(ingest.load_manifests()))
+    rows = db.execute("SELECT numero, vigente, nota FROM reglamento_articles ORDER BY orden").fetchall()
+    assert [tuple(r) for r in rows] == [("17", 1, None), ("18", 0, "Reemplazado")]
+    assert db.execute("SELECT COUNT(*) FROM search_fts WHERE title LIKE '%(reemplazado)'").fetchone()[0] == 1
+
+    # An article read from a page that is (now) private is not published either.
+    (data_dir / "work/restrict.json").write_text(json.dumps({sha16: {"restrict": [1]}}))
+    [m] = ingest.ingest_all()
+    extract.extract_document(m)
+    assert "Fondo de reserva" not in publish.build_sql(ingest.load_manifests())
+    (data_dir / "work/restrict.json").unlink()
+
+    # An ID number in the text without a box on the image: the page stays private.
+    good = json.loads(f.read_text())
+    good["folios"]["1"].pop("checked")
+    f.write_text(json.dumps(good))
+    [m] = ingest.ingest_all()
+    assert m.pages[0].restricted_reason == "unlocated_identifier"
+
+    # Never falls back to OCR: a misspelled key fails, a missing file leaves every page private.
+    good["folio"] = good.pop("folios")
+    f.write_text(json.dumps(good))
+    with pytest.raises(SystemExit):
+        ingest.ingest_all()
+    f.unlink()
+    [m] = ingest.ingest_all(force=True)
+    assert all(p.restricted and not p.text for p in m.pages)

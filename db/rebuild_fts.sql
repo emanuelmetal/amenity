@@ -10,7 +10,7 @@ WHERE p.restricted = 0 AND length(p.text) > 0;
 
 INSERT INTO search_fts (entity_type, entity_id, page_id, title, body)
 SELECT 'article', a.id, json_extract(a.page_ids_json, '$[0]'),
-       COALESCE(d.title || ' · ', '') || 'Artículo ' || a.numero || COALESCE(' · ' || a.titulo, ''), a.texto
+       COALESCE(d.title || ' · ', '') || 'Artículo ' || a.numero || COALESCE(' · ' || a.titulo, '') || CASE a.vigente WHEN 0 THEN ' (reemplazado)' ELSE '' END, a.texto
 FROM reglamento_articles a LEFT JOIN documents d ON d.id = a.document_id;
 
 INSERT INTO search_fts (entity_type, entity_id, page_id, title, body)
