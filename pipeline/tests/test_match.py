@@ -7,7 +7,7 @@ import urllib.request
 
 import pytest
 
-from alas3.match import AUTO, LineRef, TicketRef, match
+from alas3.match import AUTO, LineRef, TicketRef, match, match_payments
 from alas3.schemas import ReviewState
 
 
@@ -228,3 +228,24 @@ def test_private_payroll_receipt_only_backs_its_own_category():
     assert match([plumbing], [priv]) == []
     salary = L(11, 50000, "SUELDO ENCARGADO mes 01/2026", sub=sub)
     assert [(x.line_id, x.ticket_id) for x in match([plumbing, salary], [priv])] == [(11, 1)]
+
+
+def test_the_ledger_proposes_split_and_next_month_payments_for_review():
+    sueldo, luz = L(1, 900, "SUELDO"), L(2, 100, "E.P.E.C.")
+    ledger = {1: [900.0], 2: [90.0, 10.0]}
+    debits = [T(10, 900, "Pago de haberes", "2026-02"), T(11, 90, "EPEC"), T(12, 10, "PAGO AUTOMATICO")]
+    assert match_payments([sueldo, luz], debits) == []  # without the ledger, as before
+    links = match_payments([sueldo, luz], debits, ledger=ledger)
+    assert [(x.line_id, x.ticket_id, x.group) for x in links] == [(1, 10, []), (2, 11, [11, 12]), (2, 12, [11, 12])]
+    assert all(x.status == "pending" and x.score < AUTO for x in links)
+
+    def lids(ts, review=None):
+        return {x.line_id for x in match_payments([sueldo, luz], ts, review, ledger) if x.status == "pending"}
+
+    assert lids(debits[:2]) == {1}  # only one part of the bill was debited
+    assert lids([*debits, T(13, 900, "OTRO", "2026-02")]) == {2}  # two equal debits: a person decides
+    assert lids([T(10, 900, "Pago de haberes", "2026-03")]) == set()  # two months later
+    assert lids(debits, ReviewState(payments={"1:10": "rejected"})) == {2}
+    # Two lines that ask for the same debit: neither.
+    twin = match_payments([sueldo, L(3, 900, "OTRO SUELDO")], debits[:1], ledger={1: [900.0], 3: [900.0]})
+    assert twin == []

@@ -110,7 +110,15 @@ export interface ExpenseDetail extends Omit<ExpenseRow, "tickets" | "pagos"> {
   page_no: number | null;
   tickets: LinkedTicket[];
   payments: LinkedPayment[];
+  diario: LedgerEntry[];
   actas: { acta_id: number; numero: number | null; fecha: string; id: number; tipo: ActaItemKind; texto: string; importe: number | null }[];
+}
+
+/** A gasto in the administrator's Libro diario: it was recorded, which does not prove a payment. */
+export interface LedgerEntry {
+  period: string;
+  fecha: string;
+  importe: number;
 }
 
 /** A debit of the consortium's bank statement linked to an expense line (proof of payment). */
@@ -405,4 +413,71 @@ export interface Salon {
   verified: number;
   observaciones: { id: string; titulo: string; estado: ObservationState }[];
   movimientos: SalonMovimiento[]; // order of the book
+}
+
+/** Libro diario: `importe` > 0 came in, < 0 went out. Receipts carry the unit, never a name. */
+export interface DiarioMovimiento {
+  id: number;
+  period: string;
+  fecha: string;
+  unidad: string | null;
+  ph: number | null;
+  periodo_pagado: string | null;
+  codigo: string | null;
+  concepto: string;
+  importe: number;
+  saldo: number;
+}
+export interface Diario {
+  period: string | null; // null: every month (of one unit)
+  meses: { period: string; saldo_inicial: number; saldo_final: number }[];
+  unidades: { unidad: string; ph: number }[];
+  movimientos: DiarioMovimiento[];
+}
+
+/** Movimientos: a bank debit, the gastos it paid and the receipts of each one. */
+export interface MovementReceipt {
+  id: number;
+  kind: string;
+  letra: string | null;
+  fecha: string | null;
+  proveedor: string | null;
+  total: number;
+  score: number;
+  status: string;
+}
+export interface MovementExpense {
+  id: number;
+  period_id: string;
+  rubro: string;
+  concepto: string;
+  detalle: string | null;
+  importe: number;
+  score: number;
+  status: string;
+  pagos: number; // movements that paid this gasto
+  falta_comprobante: number;
+  comprobantes: MovementReceipt[];
+}
+export interface BankMovement {
+  id: number;
+  period_id: string;
+  fecha: string;
+  banco: string | null;
+  descripcion: string;
+  importe: number;
+  kind: "debito" | "gastos" | "cheque"; // cheque: issued, not cleared yet
+  cheque_numero: string | null;
+  cheque_fecha_pago: string | null;
+  page_id: number | null; // null when its page is private
+  vinculado: number; // 0: no gasto, or only a "posible coincidencia"
+  items: { descripcion: string; importe: number; cantidad: number }[];
+  gastos: MovementExpense[];
+  observaciones: { id: string; titulo: string }[];
+}
+export interface MovementsPage {
+  period: string | null; // null: every month
+  meses: string[];
+  primera_liquidacion: string | null;
+  movimientos: BankMovement[];
 }

@@ -126,9 +126,10 @@ def cmd_match(_: argparse.Namespace) -> int:
 
     movements, mlookup = collect_movements(load_manifests())
     if movements:
+        from .diario import ledger_parts
         from .review import sync_cheque_decisions
 
-        pay = match_payments(lines, movements, sync_cheque_decisions(mlookup))
+        pay = match_payments(lines, movements, sync_cheque_decisions(mlookup), ledger_parts(lines))
         auto = sum(1 for x in pay if x.status in ("auto", "verified"))
         print(f"{len(movements)} bank payments, {auto} linked, {len(pay) - auto} to review")
         no_backing = [ln for ln in lines if ln.period in periods_with_receipts | {m.period for m in movements}
@@ -202,6 +203,14 @@ def cmd_salones(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_diario(args: argparse.Namespace) -> int:
+    """The administrator's Libro diario: arithmetic, liquidaciones and bank, totals only."""
+    from .diario import report
+
+    print(report(args.desde), end="")
+    return 0
+
+
 def cmd_preguntas(args: argparse.Namespace) -> int:
     """Questions the neighbours left on the site, still without an answer."""
     from .preguntas import load_preguntas, recibidas_report
@@ -256,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("salones", help="check the cash books of the Quincho and the SUM")
     s.set_defaults(fn=cmd_salones)
+
+    s = sub.add_parser("diario", help="check the Libro diario against the liquidaciones and the bank")
+    s.add_argument("--desde", help="first month to check, e.g. 2025-09 (default: all)")
+    s.set_defaults(fn=cmd_diario)
 
     s = sub.add_parser("preguntas", help="questions the neighbours left, without an answer yet")
     s.add_argument("--local", action="store_true")

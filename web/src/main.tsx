@@ -11,8 +11,10 @@ import Buscar from "./pages/Buscar";
 import Comprobantes from "./pages/Comprobantes";
 import Comentarios from "./pages/Comentarios";
 import ComoFunciona from "./pages/ComoFunciona";
+import Diario from "./pages/Diario";
 import Gastos from "./pages/Gastos";
 import Inicio from "./pages/Inicio";
+import Movimientos from "./pages/Movimientos";
 import Observaciones from "./pages/Observaciones";
 import Pagina from "./pages/Pagina";
 import Preguntas from "./pages/Preguntas";
@@ -36,6 +38,7 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <Inicio /> },
       { path: "/gastos", element: <Gastos /> },
+      { path: "/movimientos", element: <Movimientos /> },
       { path: "/comprobantes", element: <Comprobantes /> },
       { path: "/preguntas", element: <Preguntas /> },
       { path: "/analisis", element: <AnalisisRedirect /> },
@@ -43,6 +46,7 @@ const router = createBrowserRouter([
       { path: "/asamblea", element: <Asamblea /> },
       { path: "/balance", element: <Balance /> },
       { path: "/balance/:id", element: <Balance /> },
+      { path: "/diario", element: <Diario /> },
       { path: "/salones", element: <Salones /> },
       { path: "/reglamento", element: <Reglamento /> },
       { path: "/reglamento/:id", element: <Reglamento /> },

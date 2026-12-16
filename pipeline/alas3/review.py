@@ -174,6 +174,7 @@ def line_coverage(
 
 
 def queue() -> dict:
+    from .diario import ledger_parts
     from .ingest import load_manifests
     from .match import collect, collect_movements, match, match_payments
 
@@ -183,7 +184,7 @@ def queue() -> dict:
     lines, tickets, lookup = collect(manifests)
     links = match(lines, tickets, state)
     decided = state.links
-    pay_links = match_payments(lines, movements, state)
+    pay_links = match_payments(lines, movements, state, ledger_parts(lines))
 
     cover = line_coverage(
         lines, links, pay_links, {t.id: t.total for t in tickets}, {mv.id: mv.total for mv in movements},

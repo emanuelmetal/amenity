@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field, replace
 
 from rapidfuzz import fuzz
@@ -440,11 +441,49 @@ def collect_movements(manifests) -> tuple[list[TicketRef], dict]:
 
 
 def match_payments(
-    lines: list[LineRef], movements: list[TicketRef], review: ReviewState | None = None
+    lines: list[LineRef],
+    movements: list[TicketRef],
+    review: ReviewState | None = None,
+    ledger: dict[int, list[float]] | None = None,
 ) -> list[Link]:
-    """Expense lines <-> bank debits. Decisions come from review.payments."""
+    """Expense lines <-> bank debits. Decisions come from review.payments.
+    `ledger`: the amounts the Libro diario records for each line (diario.ledger_parts)."""
     review = review or ReviewState()
-    return [
+    state = ReviewState(links=review.payments)
+    links = [
         replace(x, reason=x.reason.replace("importe", "importe del pago"))
-        for x in match(lines, movements, ReviewState(links=review.payments), passes=PAYMENT_PASSES)
+        for x in match(lines, movements, state, passes=PAYMENT_PASSES)
     ]
+    return links + _ledger_pass(lines, movements, links, state.rejected_pairs(), ledger or {})
+
+
+def _ledger_pass(lines, movements, links, rejected, ledger) -> list[Link]:
+    """A line still without a payment, through the Libro diario: it records how a gasto was split
+    (a bill paid in two debits), and a gasto of the end of the month is debited the next one.
+    Every part needs exactly one free debit of its amount, in the line's month or the next.
+    Always for review: the ledger only says where to look."""
+    used = {x.ticket_id for x in links}
+    paid = {x.line_id for x in links}
+    wanted: list[tuple[int, list[int]]] = []
+    for ln in lines:
+        parts = ledger.get(ln.id)
+        if ln.id in paid or not parts:
+            continue
+        found = [
+            [
+                t.id for t in movements
+                if t.id not in used and (ln.id, t.id) not in rejected and t.period
+                and 0 <= _months(t.period) - _months(ln.period) <= 1 and abs(t.total - part) <= CENT
+            ]
+            for part in parts
+        ]  # fmt: skip
+        ids = [f[0] for f in found if len(f) == 1]
+        if len(ids) == len(parts) == len(set(ids)):
+            wanted.append((ln.id, ids))
+    # A debit that two lines ask for is left for a human.
+    asked = Counter(i for _, ids in wanted for i in ids)
+    return [
+        Link(lid, i, 0.75, "pending", group=ids if len(ids) > 1 else [], reason="mismo importe que en el libro diario")
+        for lid, ids in wanted if all(asked[j] == 1 for j in ids)
+        for i in ids
+    ]  # fmt: skip

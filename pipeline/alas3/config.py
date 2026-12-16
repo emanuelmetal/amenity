@@ -44,6 +44,10 @@ def ejercicio(period: str) -> str:
     return f"{y if m >= EJERCICIO_START_MONTH else y - 1}-{EJERCICIO_START_MONTH:02d}"
 
 
+# The Libro diario shows what each unit paid. Publishing it on the real site was approved (confirmed
+# by the owner on 2026-12-15, PLAN.md §8). Set it to False to block `make publish` again.
+DIARIO_REMOTE = True
+
 RENDER_DPI = 150
 WEBP_QUALITY = 70
 # A page with fewer extractable characters than this is treated as a scan.

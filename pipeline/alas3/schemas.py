@@ -768,3 +768,36 @@ class ReviewState(BaseModel):
 
     def held_pairs(self) -> set[tuple[int, int]]:
         return self._pairs("pending")
+
+
+class DiarioRow(BaseModel):
+    """One row of the administrator's "Libro diario" (diario.py).
+
+    Owner decision 2026-12-15: unit and P.H. number are published, owners' names never: a concept
+    that may still carry one ("Unidad: 400 1/A | <name>") is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+    fecha: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    unidad: str | None = None  # "12/D"; receipts only
+    ph: int | None = None
+    periodo: str | None = Field(None, pattern=r"^\d{4}-\d{2}$")  # the month this receipt pays
+    codigo: str | None = None  # the administrator's account code, "001"
+    concepto: str = Field(min_length=1)
+    importe: float  # > 0 receipt, < 0 expense
+    saldo: float  # running balance as printed
+    page: int
+
+    @field_validator("concepto")
+    @classmethod
+    def _no_name(cls, v: str) -> str:
+        if "|" in v or re.search(r"\bunidad\s*:", v, re.I):
+            raise ValueError("a concept that may name an owner")
+        return v
+
+
+class Diario(BaseModel):
+    period: str = Field(pattern=r"^\d{4}-\d{2}$")
+    emitido: str | None = None  # when the administrator's system printed it
+    saldo_inicial: float
+    saldo_final: float
+    rows: list[DiarioRow]
