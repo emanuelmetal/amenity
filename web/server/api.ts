@@ -654,16 +654,18 @@ api.get("/diario", async (c) => {
 
 api.get("/reglamento", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT a.id, a.numero, a.titulo, a.verified, a.document_id, d.title AS document_title
+    // A document with replaced articles goes last; then the newest first.
+    `SELECT a.id, a.numero, a.titulo, a.verified, a.vigente, a.nota, a.document_id, d.title AS document_title
      FROM reglamento_articles a LEFT JOIN documents d ON d.id = a.document_id
-     ORDER BY d.title, a.orden`,
+     ORDER BY (SELECT MIN(b.vigente) FROM reglamento_articles b WHERE b.document_id = a.document_id) DESC,
+              a.document_id DESC, a.orden`,
   ).all();
   return c.json(results);
 });
 
 api.get("/reglamento/:id", async (c) => {
   const row = await c.env.DB.prepare(
-    `SELECT a.id, a.numero, a.orden, a.titulo, a.texto, a.page_ids_json, a.verified, a.document_id,
+    `SELECT a.id, a.numero, a.orden, a.titulo, a.texto, a.page_ids_json, a.verified, a.vigente, a.nota, a.document_id,
             d.title AS document_title
      FROM reglamento_articles a LEFT JOIN documents d ON d.id = a.document_id WHERE a.id = ?1`,
   )

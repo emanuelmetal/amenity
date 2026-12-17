@@ -252,6 +252,8 @@ export interface ArticleIndex {
   numero: string;
   titulo: string | null;
   verified: number;
+  vigente: number; // 0 = replaced by a later reform
+  nota: string | null;
   document_id: number | null;
   document_title: string | null;
 }

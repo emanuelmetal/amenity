@@ -13,11 +13,11 @@ def test_cuil_without_dashes_masked():
 
 
 def test_dni_written_after_a_cuit_label():
-    assert "16408564" not in redact_text("Provincia: CORDOBA  C.U.I.T.: 16408564")
+    assert "12345678" not in redact_text("Provincia: CORDOBA  C.U.I.T.: 12345678")
     assert redact_text("CUIT: 30-66056173-7") == "CUIT: 30-66056173-7"  # a company CUIT stays
-    assert "16408564" in "".join(sensitive_strings("C.U.I.T.: 16408564"))
+    assert "12345678" in "".join(sensitive_strings("C.U.I.T.: 12345678"))
     assert "27654555" not in redact_text("D.N.l. :27654555")  # OCR read the I as an l
-    assert "16408564" not in redact_text("Sr./es:  PEREZ JUAN  D0000016408564  Asociado: 1")
+    assert "12345678" not in redact_text("Sr./es:  PEREZ JUAN  D0000012345678  Asociado: 1")
 
 
 def test_personal_insurance_policy_is_restricted():
@@ -166,3 +166,12 @@ def test_utility_payment_barcode_is_not_mistaken_for_a_cuit():
     run = "2400000000106000123456789012345202601015"  # starts with 24, but no valid CUIT check digit
     assert not valid_cuit(run[:11])
     assert redact_text(run) == run
+
+
+def test_dni_repeated_without_a_label_is_masked_everywhere():
+    invoice = "C.U.I.T.: 12345678\nIng. Brutos:\nCONSUMIDOR FINAL  12345678\nTel 123456789"
+    assert "12345678\n" not in redact_text(invoice) and "123456789" in redact_text(invoice)
+    slip = "CUIT / DNI  FECHA\n5000582500212458  12345678  05/11/2025\nRESPONSABLE: 12345678 - PEREZ, JUAN\nN° 13735590"
+    out = redact_text(slip)
+    assert "12345678" not in out and "13735590" in out and "5000582500212458" in out
+    assert sensitive_strings(slip) == ["12345678"]

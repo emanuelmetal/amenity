@@ -315,17 +315,25 @@ def build_sql(
             )
         elif isinstance(ext, Reglamento):
             # Stable ids (comments point at articles): upsert, then drop the ones that disappeared.
-            aids = article_ids(m.work_dir_name, ext.articles)
-            for aid, a in zip(aids, ext.articles, strict=True):
+            # An article read from a private page is private too, whatever the transcription says.
+            public = {p.page_no for p in m.pages if not p.restricted}
+            rows = list(zip(article_ids(m.work_dir_name, ext.articles), ext.articles, strict=True))
+            for _, a in rows:
+                if not public.issuperset(a.page_nos):
+                    print(f"  ! {m.source_name}: article {a.numero} not published (it cites a private page)")
+            rows = [(aid, a) for aid, a in rows if public.issuperset(a.page_nos)]
+            aids = [aid for aid, _ in rows]
+            for aid, a in rows:
                 page_ids = [m.page_id(n) for n in a.page_nos]
                 stmts.append(
                     "INSERT INTO reglamento_articles (id, document_id, numero, orden, titulo, texto, page_ids_json, "
-                    "verified) VALUES "
+                    "verified, vigente, nota) VALUES "
                     f"({aid}, {m.id}, {qr(a.numero)}, {a.orden}, {qr(a.titulo)}, {qr(a.texto)}, "
-                    f"{q(json.dumps(page_ids))}, {q(a.verified)}) "
+                    f"{q(json.dumps(page_ids))}, {q(a.verified)}, {q(a.vigente)}, {qr(a.nota)}) "
                     "ON CONFLICT(id) DO UPDATE SET document_id=excluded.document_id, numero=excluded.numero, "
                     "orden=excluded.orden, titulo=excluded.titulo, texto=excluded.texto, "
-                    "page_ids_json=excluded.page_ids_json, verified=excluded.verified;"
+                    "page_ids_json=excluded.page_ids_json, verified=excluded.verified, "
+                    "vigente=excluded.vigente, nota=excluded.nota;"
                 )
             stmts.append(
                 f"DELETE FROM reglamento_articles WHERE document_id = {m.id} "

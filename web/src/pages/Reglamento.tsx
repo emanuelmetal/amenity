@@ -31,6 +31,12 @@ function ArticleView({ id }: { id: string }) {
           )}
         </div>
       </div>
+      {a.nota && (
+        <p className="max-w-[70ch] rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+          {!a.vigente && <strong className="font-semibold">Artículo reemplazado. </strong>}
+          {a.nota}
+        </p>
+      )}
       <div className="max-w-[70ch] whitespace-pre-line text-base leading-7 text-gray-700">{a.texto}</div>
       {showScan && (
         <div className="space-y-4">
@@ -94,11 +100,14 @@ export default function Reglamento() {
                       to={`/reglamento/${a.id}`}
                       className={({ isActive }) =>
                         `-ml-[9px] block border-l px-3 py-1.5 text-sm ${
-                          isActive ? "border-primary font-semibold text-primary" : "border-transparent text-gray-700 hover:text-gray-900"
+                          isActive
+                            ? "border-primary font-semibold text-primary"
+                            : `border-transparent hover:text-gray-900 ${a.vigente ? "text-gray-700" : "text-gray-500"}`
                         }`
                       }
                     >
                       <span className="tabular text-gray-400">Art. {a.numero}</span> {a.titulo}
+                      {!a.vigente && <span className="ml-1 text-xs font-normal text-gray-500">· Reemplazado</span>}
                     </NavLink>
                   ))}
                 </div>

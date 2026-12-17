@@ -29,7 +29,7 @@ KIND_MAP = {
 PHASE_KINDS = ("reglamento", "liquidacion", "comprobantes", "acta")
 
 # The consortium's ejercicio runs September to August (the administrator's yearly balances,
-# data/inbox/balances/). NB: the Reglamento de Copropiedad, art. 15, says January–December.
+# data/inbox/balances/). NB: the Reglamento de Copropiedad (1991 and its 1999 reform), art. 15, says January–December.
 EJERCICIO_START_MONTH = 9
 
 # First month whose bank movements are payment evidence. The August 2025 legajo also carries
@@ -54,3 +54,7 @@ WEBP_QUALITY = 70
 MIN_TEXT_CHARS = 40
 # Page ids are document_id * PAGE_ID_FACTOR + page_no (stable across runs).
 PAGE_ID_FACTOR = 10_000
+
+# Scanned reglamentos published from OCR before transcriptions (`folios`) existed, by <sha16>.
+# Any other scanned reglamento page stays private until it is transcribed.
+OCR_REGLAMENTOS = frozenset({"60c5d625a99331ab", "2a44fb0bb1cf0806"})

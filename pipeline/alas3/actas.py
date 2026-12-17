@@ -24,7 +24,7 @@ from PIL import Image, ImageOps
 
 from .config import RENDER_DPI, WEBP_QUALITY, WORK
 from .redact import redact_text
-from .schemas import ActaBook, DocumentManifest, PageRecord
+from .schemas import ActaBook, ActaFolio, DocumentManifest, PageRecord
 
 BOOK_FILE = WORK / "extract" / "actas.json"
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
@@ -121,11 +121,20 @@ def ingest_pdf(path: Path, force: bool = False, book: ActaBook | None = None) ->
     """A scanned acta (e.g. an asamblea's notarial testimony). Every page is private until it is
     transcribed (`<sha16>#<page>` in the book); its `checked` areas are blacked out (pixels);
     `restrict.json` still wins. No OCR: the transcription is the text."""
-    from .ingest import _doc_id, build_public_pdf, doc_dir, load_overrides, sha256_file
+    from .ingest import sha256_file
 
     book = book if book is not None else load_book()
+    sha16 = sha256_file(path)[:16]
+    folios = {int(k.split("#")[1]): f for k, f in book.folios.items() if k.startswith(f"{sha16}#")}
+    return ingest_scan(path, "acta", folios, book.titulos.get(sha16) or "Acta (sin transcribir)")
+
+
+def ingest_scan(path: Path, kind: str, folios: dict[int, ActaFolio], title: str) -> DocumentManifest:
+    """A scanned PDF (acta or reglamento) published from its transcription, page by page."""
+    from .ingest import _doc_id, build_public_pdf, doc_dir, load_overrides, sha256_file
+
     sha = sha256_file(path)
-    m = DocumentManifest(id=_doc_id(sha), kind="acta", title="", source_name=path.name, sha256=sha)
+    m = DocumentManifest(id=_doc_id(sha), kind=kind, title=title, source_name=path.name, sha256=sha)  # type: ignore[arg-type]
     out = doc_dir(m)
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("p*.webp"):
@@ -135,8 +144,11 @@ def ingest_pdf(path: Path, force: bool = False, book: ActaBook | None = None) ->
     with pymupdf.open(path) as doc:
         for i, page in enumerate(doc):
             n = i + 1
-            folio = book.folios.get(f"{m.work_dir_name}#{n}")
+            folio = folios.get(n)
             reason = "manual" if ov and n in ov.restrict else (None if folio else "untranscribed")
+            text = (redact_text(folio.texto) or "") if folio else ""
+            if folio and not reason and text != folio.texto and not folio.checked:
+                reason = "unlocated_identifier"  # masked in the text, but nobody marked it on the image
             rects = []
             if folio and not reason:
                 w, h = page.rect.width, page.rect.height
@@ -145,7 +157,7 @@ def ingest_pdf(path: Path, force: bool = False, book: ActaBook | None = None) ->
                     rects.append((shown * page.derotation_matrix) & page.mediabox)
             rec = PageRecord(
                 page_no=n,
-                text="" if reason else (redact_text(folio.texto) or ""),
+                text="" if reason else text,
                 ocr_engine="none" if reason else "manual",
                 restricted=reason is not None,
                 restricted_reason=reason,
@@ -161,7 +173,6 @@ def ingest_pdf(path: Path, force: bool = False, book: ActaBook | None = None) ->
                 doc[rec.page_no - 1].get_pixmap(dpi=RENDER_DPI).pil_save(
                     out / f"p{rec.page_no:03d}.webp", format="WEBP", quality=WEBP_QUALITY
                 )
-    m.title = book.titulos.get(m.work_dir_name) or "Acta (sin transcribir)"
     (out / "manifest.json").write_text(m.model_dump_json(indent=2))
     return m
 
@@ -172,8 +183,12 @@ def report(manifests: list[DocumentManifest], book: ActaBook | None = None) -> l
     docs = [m for m in manifests if m.kind == "acta"]
     known = {folio_key(m, p.page_no) for m in docs for p in m.pages}
     out = [f"  actas: {len(book.actas)} actas over {len(book.folios)} transcribed pages"]
-    for m in docs:
+    for m in manifests:
+        if m.kind not in ("acta", "reglamento"):
+            continue
         for p in m.pages:
+            if p.restricted_reason == "unlocated_identifier" and p.ocr_engine == "none":
+                out.append(f"    ! {m.source_name} p.{p.page_no}: private, its text has an ID number and no `checked` box")
             if p.restricted_reason == "untranscribed":
                 out.append(f"    to transcribe: {folio_key(m, p.page_no)}  {m.source_name} p.{p.page_no}")
     for key in book.folios:

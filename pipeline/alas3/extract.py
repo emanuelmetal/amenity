@@ -107,7 +107,11 @@ def extract_document(m: DocumentManifest) -> BaseModel | None:
     if m.kind == "acta":
         return None  # one transcription for the whole book (actas.py), nothing per photo
     manual = MANUAL_DIR / f"{m.work_dir_name}.json"
-    pages = [(p.page_no, raw_text(m, p.page_no)) for p in m.pages if not p.restricted]
+    pages = (
+        []  # a manual file needs no page text (a transcribed scan has none under raw/)
+        if manual.exists()
+        else [(p.page_no, raw_text(m, p.page_no)) for p in m.pages if not p.restricted]
+    )
     result: BaseModel | None
     if m.kind == "reglamento":
         result = (
